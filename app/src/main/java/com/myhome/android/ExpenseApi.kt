@@ -30,8 +30,9 @@ data class MonthlyExpenses(
 )
 
 /**
- * 생활비 조회 API를 담당한다.
- * 세션 쿠키, 네트워크 실행, 인증 실패 처리는 ApiClient를 사용한다.
+ * 생활비의 월별 조회와 등록·수정·삭제 요청을 담당한다.
+ * 서버 응답을 화면에서 사용할 데이터로 변환하고 월 전체 합계를 계산한다.
+ * 세션 쿠키, HTTP 통신, 인증 실패 처리는 공통 ApiClient에 맡긴다.
  */
 object ExpenseApi {
 
@@ -73,9 +74,14 @@ object ExpenseApi {
                 title = row.getString("title"),
                 categoryId = row.getLong("categoryId"),
                 categoryName = row.getString("categoryName"),
+                // 금액을 Double로 변환하지 않고 문자열에서 BigDecimal로 읽는다.
+                // 이후 합계 계산에서도 십진수 기반의 금액 연산을 유지한다.
                 amount = row.get("amount").toString().toBigDecimal(),
                 expenseDate = row.getString("expenseDate"),
                 expenseType = row.getString("expenseType"),
+                // 선택 입력의 JSON null은 Kotlin null로 변환한다.
+                // 값이 없다는 의미를 유지하고 화면에 "null"이라는 문자열이 표시되지 않게 한다.
+
                 paymentMethod = if (row.isNull("paymentMethod")) {
                     null
                 } else {

@@ -97,6 +97,8 @@ fun ExpenseRoute(
         mutableStateOf(1)
     }
 
+    // 월이 같아도 저장·삭제·재시도 후 새 데이터를 조회할 수 있게 하는 값이다.
+    // 증가하면 아래 key(month, reloadCount) 영역의 조회 상태를 새로 구성한다.
     var reloadCount by remember {
         mutableStateOf(0)
     }
@@ -156,7 +158,9 @@ fun ExpenseRoute(
         return
     }
 
-    // 월 또는 재조회 횟수가 바뀌면 로딩 상태부터 새로 시작한다.
+    // 월이나 재조회 횟수가 바뀌면 이 영역을 새로 구성한다.
+    // 내부 remember의 조회 결과와 오류가 초기화되고 LaunchedEffect(Unit)이 다시 실행된다.
+    // 단순한 화면 재구성만으로는 같은 요청을 반복하지 않는다.
     key(month, reloadCount) {
         var result by remember {
             mutableStateOf<MonthlyExpenses?>(null)
@@ -350,7 +354,11 @@ fun ExpenseRoute(
                         val totalPages =
                             (filteredItems.size - 1) / EXPENSE_PAGE_SIZE + 1
 
+                        // 삭제나 검색으로 전체 페이지 수가 줄었을 때 유효한 마지막 페이지를 표시한다.
+                        // 저장된 page 자체를 변경하는 것이 아니라 이번 표시용 페이지 번호를 보정한다.
                         val currentPage = page.coerceIn(1, totalPages)
+                        // 이전 페이지에 해당하는 항목을 건너뛰고 현재 페이지의 최대 5개만 추린다.
+                        // 서버에서 월 전체 목록을 받은 뒤 앱에서 페이지를 나누는 방식이다.
                         val visibleItems = filteredItems
                             .drop((currentPage - 1) * EXPENSE_PAGE_SIZE)
                             .take(EXPENSE_PAGE_SIZE)
@@ -375,6 +383,8 @@ fun ExpenseRoute(
                                                 putLong("id", item.id)
                                                 putString("title", item.title)
                                                 putLong("categoryId", item.categoryId)
+                                                // 불필요한 소수점 뒤 0을 제거하고 지수 표기 없이 금액을 전달한다.
+                                                // 예: 1000.00을 입력 화면에서 1000으로 표시한다.
                                                 putString(
                                                     "amount",
                                                     item.amount.stripTrailingZeros().toPlainString()
@@ -554,7 +564,9 @@ private fun ExpenseSearchButton(
     appliedType: String,
     onSearch: (String, Long?, String) -> Unit
 ) {
-    // 검색창 표시 여부와 창 안에서 편집하는 값을 보관한다.
+    // 검색창의 편집값은 목록에 적용된 appliedTitle·appliedCategoryId·appliedType과 분리한다.
+    // 입력 중에는 목록 조건을 바꾸지 않고, 조회를 눌러 onSearch를 호출할 때 반영한다.
+    // 취소한 편집값은 다음에 검색창을 열 때 현재 적용된 조건으로 덮어쓴다.
     var open by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable {
