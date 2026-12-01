@@ -51,6 +51,45 @@ fun ShoppingRoute(
     // 같은 조건이라도 저장·삭제·재시도 후에는 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
 
+    // 첫 번째 값은 살 물품, 두 번째 값은 구매 완료 전체 건수다.
+    // 재조회가 시작되면 이전 건수를 비워 오래된 숫자가 표시되지 않게 한다.
+    // null은 아직 확인하지 못한 상태이며, 실제 0건과 구분한다.
+    var tabCounts by remember(reloadCount) {
+        mutableStateOf<Pair<Long, Long>?>(null)
+    }
+
+    // 목록 조회와 건수 조회의 오류를 따로 관리한다.
+    var countError by remember(reloadCount) {
+        mutableStateOf<String?>(null)
+    }
+
+    // 최초 진입과 추가·수정·삭제·구매 상태 변경 후 전체 건수를 갱신한다.
+    // 페이지나 탭만 바꿀 때는 전체 건수가 같으므로 다시 조회하지 않는다.
+    LaunchedEffect(reloadCount) {
+        try {
+            // 검색어와 예정일을 전달하지 않아 각 상태의 전체 건수를 가져온다.
+            // 첫 페이지만 받아도 totalCount에는 전체 항목 수가 들어 있다.
+            val pending = ShoppingApi.fetchShoppingItems(
+                isCompleted = false,
+                page = 1
+            )
+
+            val completed = ShoppingApi.fetchShoppingItems(
+                isCompleted = true,
+                page = 1
+            )
+
+            // 두 조회가 모두 성공하면 두 탭의 건수를 함께 반영한다.
+            tabCounts = pending.totalCount to completed.totalCount
+        } catch (e: CancellationException) {
+            // 화면을 나가거나 새 조회로 교체되어 취소된 요청은 오류로 표시하지 않는다.
+            throw e
+        } catch (e: Exception) {
+            // 실패를 0건으로 표시하지 않고 별도 안내와 재시도를 제공한다.
+            countError = "장보기 전체 건수를 불러오지 못했습니다."
+        }
+    }
+
     // 체크박스 중복 클릭을 막고, 상태 변경 실패 시 목록 위에 오류를 표시한다.
     val scope = rememberCoroutineScope()
     var savingId by remember { mutableStateOf<Long?>(null) }
@@ -122,6 +161,10 @@ fun ShoppingRoute(
         } else {
             ShoppingScreen(
                 shoppingItems = result?.items.orEmpty(),
+                // 목록의 현재 페이지 개수가 아닌 각 구매 상태의 전체 건수를 전달한다.
+                pendingCount = tabCounts?.first,
+                completedCount = tabCounts?.second,
+                countErrorMessage = countError,
                 onBack = onBack,
                 modifier = modifier,
                 // 결과도 오류도 없으면 아직 조회 중이다.
@@ -213,6 +256,9 @@ fun ShoppingScreen(
     shoppingItems: List<ShoppingItem>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingCount: Long? = null,
+    completedCount: Long? = null,
+    countErrorMessage: String? = null,
     loading: Boolean = false,
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
@@ -277,7 +323,11 @@ fun ShoppingScreen(
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 icon = {}
             ) {
-                Text("살 물품")
+                // 실제 0건은 숫자로 표시하고, 조회 중이거나 실패하면 대시로 표시한다.
+                Text(
+                    text = pendingCount?.let { "살 물품 ${it}건" }
+                        ?: "살 물품 —"
+                )
             }
 
             SegmentedButton(
@@ -287,8 +337,37 @@ fun ShoppingScreen(
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 icon = {}
             ) {
-                Text("구매 완료")
+                Text(
+                    text = completedCount?.let { "구매 완료 ${it}건" }
+                        ?: "구매 완료 —"
+                )
             }
+        }
+
+        // 건수 조회만 실패했어도 목록은 별도로 표시할 수 있다.
+        // 기존 재시도 동작으로 목록과 건수를 함께 다시 조회한다.
+        if (countErrorMessage != null) {
+            Text(
+                text = countErrorMessage,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            TextButton(
+                enabled = savingId == null,
+                onClick = onRetry
+            ) {
+                Text("건수 다시 확인")
+            }
+        }
+
+        // 검색 중에도 탭 숫자는 전체 건수라는 점을 안내한다.
+        if (hasFilter) {
+            Text(
+                text = "탭 숫자는 검색 조건과 관계없는 전체 건수입니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         // 새 물품은 미구매로 등록한다. 살 물품 탭에서만 목록 위 오른쪽에 버튼을 둔다.
