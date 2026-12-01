@@ -48,6 +48,7 @@ fun DashboardScreen(
     onLogoutSuccess: () -> Unit,
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
+    onOpenSchedule: () -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -243,7 +244,8 @@ fun DashboardScreen(
         if (isLoggedIn) {
             DashboardBottomMenu(
                 onOpenShopping = { onOpenShopping(false) },
-                onOpenExpense = onOpenExpense
+                onOpenExpense = onOpenExpense,
+                onOpenSchedule = onOpenSchedule
             )
         }
     }
@@ -454,13 +456,13 @@ private fun DashboardPendingCard(
 
 /**
  * 대시보드 아래에 고정되는 메뉴다.
- * 홈은 현재 위치이며 장보기는 기존 목록 화면으로 이동한다.
- * 생활비와 더보기는 화면 구현 후 클릭 동작을 연결한다.
+ * 홈은 현재 위치이고, 생활비·장보기·일정은 각 조회 화면으로 이동한다.
  */
 @Composable
 private fun DashboardBottomMenu(
     onOpenShopping: () -> Unit,
-    onOpenExpense: () -> Unit
+    onOpenExpense: () -> Unit,
+    onOpenSchedule: () -> Unit
 ) {
     Surface(
         color = Color.White,
@@ -516,12 +518,15 @@ private fun DashboardBottomMenu(
                 )
             }
 
+            // 일정 메뉴를 누르면 날짜별 일정 조회 화면으로 이동한다.
             TextButton(
-                onClick = {},
-                enabled = false,
+                onClick = onOpenSchedule,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("더보기")
+                Text(
+                    text = "일정",
+                    color = DashboardNavy
+                )
             }
         }
     }
@@ -541,7 +546,8 @@ fun DashboardPreview() {
             onPasswordChangeRequired = {},
             onLogoutSuccess = {},
             onOpenShopping = {},
-            onOpenExpense = {}
+            onOpenExpense = {},
+            onOpenSchedule = {}
         )
     }
 }

@@ -182,8 +182,17 @@ class MainActivity : ComponentActivity() {
                             session.isLoggedIn &&
                             currentScreen == "expense"
 
-                // 장보기 또는 생활비에서 뒤로 가기를 누르면 대시보드로 돌아간다.
-                BackHandler(enabled = shoppingVisible || expenseVisible) {
+                // 일반 로그인 상태에서만 일정 화면을 표시한다.
+                val scheduleVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            currentScreen == "schedule"
+
+                // 서비스 화면에서 휴대폰 뒤로 가기를 누르면 대시보드로 돌아간다.
+                BackHandler(
+                    enabled = shoppingVisible || expenseVisible || scheduleVisible
+                ) {
                     currentScreen = "home"
                 }
 
@@ -256,6 +265,14 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        scheduleVisible -> {
+                            // 일정 화면에 시스템 영역 여백과 홈 이동 동작을 전달한다.
+                            ScheduleRoute(
+                                onBack = { currentScreen = "home" },
+                                modifier = screenModifier
+                            )
+                        }
+
                         expenseVisible -> {
                             // 생활비 화면을 열고 홈으로 돌아가는 동작을 전달한다.
                             ExpenseRoute(
@@ -313,6 +330,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenExpense = {
                                     // 생활비 메뉴 또는 합계 카드를 누르면 월별 지출 화면을 연다.
                                     currentScreen = "expense"
+                                },
+                                onOpenSchedule = {
+                                    // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
+                                    currentScreen = "schedule"
                                 },
                                 modifier = screenModifier
                             )
