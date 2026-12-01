@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.text.input.VisualTransformation
 
 /**
  * 이메일 인증 후 회원가입을 진행하는 화면이다.
@@ -38,6 +39,10 @@ fun SignupScreen(
     var genderExpanded by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passwordConfirm by remember { mutableStateOf("") }
+    // 두 입력칸의 표시 상태를 따로 관리해 각각 보기·숨기기를 전환한다.
+    // 처음 진입하거나 화면이 재생성되면 모두 숨김 상태로 시작한다.
+    var passwordVisible by remember { mutableStateOf(false) }
+    var passwordConfirmVisible by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var notificationEnabled by remember { mutableStateOf(false) }
 
@@ -220,6 +225,8 @@ fun SignupScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        // 가입할 비밀번호를 입력한다.
+        // 표시 여부만 전환하며 실제 비밀번호 문자열은 변경하지 않는다.
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
@@ -227,20 +234,54 @@ fun SignupScreen(
             label = { Text("비밀번호 *") },
             supportingText = { Text("12자 이상 입력해 주세요.") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                // 발송·인증·가입 요청 중에는 버튼 조작도 잠근다.
+                IconButton(
+                    enabled = !busy,
+                    onClick = { passwordVisible = !passwordVisible }
+                ) {
+                    PasswordVisibilityIcon(
+                        visible = passwordVisible,
+                        fieldLabel = "비밀번호"
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password
             ),
             modifier = Modifier.fillMaxWidth()
         )
 
+        // 확인 입력칸은 첫 번째 비밀번호 입력칸과 별도로 표시 상태를 관리한다.
         OutlinedTextField(
             value = passwordConfirm,
             onValueChange = { passwordConfirm = it },
             enabled = !busy,
             label = { Text("비밀번호 확인 *") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordConfirmVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(
+                    enabled = !busy,
+                    onClick = {
+                        passwordConfirmVisible = !passwordConfirmVisible
+                    }
+                ) {
+                    PasswordVisibilityIcon(
+                        visible = passwordConfirmVisible,
+                        fieldLabel = "비밀번호 확인"
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password
             ),
@@ -384,6 +425,10 @@ fun SignupScreen(
                 } else if (!busy && token != null) {
                     busy = true
                     message = ""
+
+                    // 가입 요청을 시작하면 두 입력칸 모두 숨김 상태로 되돌린다.
+                    passwordVisible = false
+                    passwordConfirmVisible = false
 
                     scope.launch {
                         try {

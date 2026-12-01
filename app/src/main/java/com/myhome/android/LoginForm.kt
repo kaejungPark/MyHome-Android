@@ -16,13 +16,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 
 /**
  * 이메일과 비밀번호로 로그인한다.
@@ -220,54 +214,6 @@ fun LoginForm(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("회원가입")
-        }
-    }
-}
-/**
- * 비밀번호 표시 상태에 따라 눈 또는 빗금이 있는 눈을 그린다.
- * 표시 중에는 숨기기 동작을, 숨김 중에는 보기 동작을 안내한다.
- */
-@Composable
-private fun PasswordVisibilityIcon(visible: Boolean) {
-    // IconButton의 활성화 상태에 맞는 색상을 사용한다.
-    val iconColor = LocalContentColor.current
-
-    Canvas(
-        modifier = Modifier
-            .size(24.dp)
-            .semantics {
-                contentDescription = if (visible) {
-                    "비밀번호 숨기기"
-                } else {
-                    "비밀번호 보기"
-                }
-            }
-    ) {
-        val strokeWidth = 2.dp.toPx()
-
-        // 눈의 바깥 윤곽을 그린다.
-        drawOval(
-            color = iconColor,
-            topLeft = Offset(size.width * 0.08f, size.height * 0.25f),
-            size = Size(size.width * 0.84f, size.height * 0.5f),
-            style = Stroke(width = strokeWidth)
-        )
-
-        // 눈동자를 가운데 표시한다.
-        drawCircle(
-            color = iconColor,
-            radius = size.minDimension * 0.12f,
-            center = center
-        )
-
-        // 현재 비밀번호가 보이면 빗금을 표시해 숨기기 동작을 나타낸다.
-        if (visible) {
-            drawLine(
-                color = iconColor,
-                start = Offset(size.width * 0.15f, size.height * 0.15f),
-                end = Offset(size.width * 0.85f, size.height * 0.85f),
-                strokeWidth = strokeWidth
-            )
         }
     }
 }
