@@ -3,6 +3,7 @@ package com.myhome.android
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.math.BigDecimal
+import org.json.JSONObject
 
 /**
  * 일정 목록에서 사용할 정보다.
@@ -87,5 +88,42 @@ object ScheduleApi {
 
         // 조회 도중 데이터 이동으로 같은 ID가 중복되더라도 목록 키는 중복되지 않게 한다.
         return items.distinctBy { it.id }
+    }
+
+    /**
+     * ID가 없으면 새 일정을 등록하고, 있으면 기존 일정을 수정한다.
+     * 로그인 사용자와 수정 권한은 서버에서 다시 검사한다.
+     */
+    suspend fun saveSchedule(
+        id: Long?,
+        title: String,
+        scheduleType: String,
+        startDate: String,
+        dueDate: String,
+        completed: Boolean,
+        amount: BigDecimal?,
+        memo: String
+    ) {
+        // 백엔드의 ScheduleSaveRequest 형식에 맞춰 요청을 구성한다.
+        val body = JSONObject().apply {
+            put("title", title.trim())
+            put("scheduleType", scheduleType)
+            put("startDate", startDate)
+            put("dueDate", dueDate)
+            put("completed", completed)
+
+            // 선택 금액을 비우면 기존 값도 지워지도록 JSON null을 전달한다.
+            put("amount", amount ?: JSONObject.NULL)
+            put("memo", memo.trim().ifBlank { null } ?: JSONObject.NULL)
+        }
+
+        // 등록과 수정은 모두 데이터 변경 요청이므로 CSRF 토큰을 전달한다.
+        ApiClient.request(
+            method = if (id == null) "POST" else "PUT",
+            path = if (id == null) "/api/schedules" else "/api/schedules/$id",
+            body = body.toString(),
+            contentType = "application/json; charset=UTF-8",
+            csrf = AuthApi.fetchCsrfToken()
+        )
     }
 }

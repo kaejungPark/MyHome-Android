@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
+import android.os.Bundle
 
 // 기존 대시보드·생활비 화면과 같은 계열의 색상을 사용한다.
 private val ScheduleNavy = Color(0xFF172B55)
@@ -59,6 +60,35 @@ fun ScheduleRoute(
 
     // 같은 월에서도 서버 데이터를 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
+
+    // null이면 목록, 값이 있으면 추가·수정 화면을 표시한다.
+    // Bundle 안의 ID 유무로 등록과 수정을 구분한다.
+    var formArgs by rememberSaveable {
+        mutableStateOf<Bundle?>(null)
+    }
+
+    val initial = formArgs
+
+    if (initial != null) {
+        ScheduleForm(
+            initial = initial,
+            onBack = {
+                // 취소하면 기존에 선택했던 날짜와 페이지로 돌아간다.
+                formArgs = null
+            },
+            onSaved = { savedStartDate ->
+                // 저장한 일정이 보이도록 시작일의 첫 페이지로 이동한다.
+                selectedDate = savedStartDate
+                page = 1
+                reloadCount++
+                formArgs = null
+            },
+            modifier = modifier
+        )
+
+        // 입력 화면을 표시하는 동안 아래 목록 화면은 구성하지 않는다.
+        return
+    }
 
     val month = selectedDate.take(7)
 
@@ -154,6 +184,19 @@ fun ScheduleRoute(
                 ) {
                     Text("오늘")
                 }
+            }
+
+            // 목록에서 선택한 날짜를 새 일정의 시작일과 마감일 기본값으로 전달한다.
+            Button(
+                onClick = {
+                    formArgs = Bundle().apply {
+                        putString("startDate", selectedDate)
+                        putString("dueDate", selectedDate)
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("+ 일정 추가")
             }
 
             // 로딩과 오류를 실제 일정 0건과 구분한다.
