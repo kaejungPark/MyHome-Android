@@ -252,7 +252,28 @@ fun ScheduleRoute(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(visibleItems, key = { it.id }) { item ->
-                                    ScheduleItemCard(item)
+                                    ScheduleItemCard(
+                                        item = item,
+                                        onClick = {
+                                            // 서버에서 조회한 값을 입력 화면에 복사한다.
+                                            // ID를 함께 전달하므로 저장할 때 수정 요청으로 처리한다.
+                                            formArgs = Bundle().apply {
+                                                putLong("id", item.id)
+                                                putString("title", item.title)
+                                                putString("scheduleType", item.scheduleType)
+                                                putString("startDate", item.startDate)
+                                                putString("dueDate", item.dueDate)
+                                                putBoolean("completed", item.completed)
+
+                                                // 선택 금액은 없으면 null, 있으면 지수 표기 없는 문자열로 전달한다.
+                                                putString(
+                                                    "amount",
+                                                    item.amount?.stripTrailingZeros()?.toPlainString()
+                                                )
+                                                putString("memo", item.memo)
+                                            }
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -290,10 +311,14 @@ fun ScheduleRoute(
 
 /**
  * 일정의 제목·유형·완료 상태·기간을 표시한다.
- * 금액과 메모는 값이 있을 때만 표시하며, 오늘은 조회 기능만 제공한다.
+ * 카드를 누르면 선택한 일정의 수정 화면을 연다.
+ * 금액과 메모는 값이 있을 때만 표시한다.
  */
 @Composable
-private fun ScheduleItemCard(item: ScheduleItem) {
+private fun ScheduleItemCard(
+    item: ScheduleItem,
+    onClick: () -> Unit
+) {
     val typeName = when (item.scheduleType) {
         "GENERAL" -> "일반"
         "PAYMENT" -> "납부"
@@ -302,6 +327,7 @@ private fun ScheduleItemCard(item: ScheduleItem) {
     }
 
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
