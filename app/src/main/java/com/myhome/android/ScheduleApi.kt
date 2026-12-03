@@ -126,4 +126,21 @@ object ScheduleApi {
             csrf = AuthApi.fetchCsrfToken()
         )
     }
+
+    /**
+     * 로그인한 사용자의 일정 한 건을 삭제한다.
+     * 서버에서 일정의 소유자를 확인하며, 대상이 없으면 404를 반환한다.
+     */
+    suspend fun deleteSchedule(id: Long) {
+        require(id > 0) {
+            "삭제할 일정 ID가 올바르지 않습니다."
+        }
+
+        // 삭제 대상은 URL로 전달하고 데이터 변경에 필요한 CSRF 토큰을 함께 보낸다.
+        ApiClient.request(
+            method = "DELETE",
+            path = "/api/schedules/$id",
+            csrf = AuthApi.fetchCsrfToken()
+        )
+    }
 }

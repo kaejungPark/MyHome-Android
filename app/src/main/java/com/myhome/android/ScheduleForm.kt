@@ -20,15 +20,16 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * 일정 추가와 수정에서 함께 사용하는 입력 화면이다.
- * initial에 ID가 있으면 수정, 없으면 등록으로 처리한다.
- * 저장 성공 후 시작일을 전달해 목록이 해당 날짜를 표시하게 한다.
+ * 일정 추가·수정·삭제를 처리하는 입력 화면이다.
+ * initial에 ID가 있으면 기존 일정이며 삭제 버튼도 표시한다.
+ * 저장 성공 시 시작일을 전달하고, 삭제 성공 시 목록 재조회를 요청한다.
  */
 @Composable
 fun ScheduleForm(
     initial: Bundle,
     onBack: () -> Unit,
     onSaved: (String) -> Unit,
+    onDeleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -59,10 +60,14 @@ fun ScheduleForm(
         mutableStateOf(initial.getString("memo").orEmpty())
     }
 
-    // 저장 중에는 중복 요청과 입력 변경을 막는다.
+    // 저장·삭제 중에는 중복 요청과 입력 변경을 막는다.
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var typeExpanded by remember { mutableStateOf(false) }
+    // 확인창 표시 여부는 화면 회전 후에도 복원한다.
+    // 삭제 실패 메시지는 확인창 안에서 표시한다.
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     // 실제 요청 중인 동안에는 뒤로 가기로 화면을 닫지 않는다.
     BackHandler {
@@ -262,13 +267,13 @@ fun ScheduleForm(
             )
         }
 
-        // 기존 장보기·생활비 입력 화면처럼 작은 버튼을 한 줄에 배치한다.
+        // 기존 화면과 동일하게 저장·취소·삭제 버튼을 한 줄에 배치한다.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 enabled = !saving,
                 onClick = { save() }
             ) {
-                Text(if (saving) "저장 중…" else "저장")
+                Text(if (saving) "처리 중…" else "저장")
             }
 
             TextButton(
@@ -277,6 +282,112 @@ fun ScheduleForm(
             ) {
                 Text("취소")
             }
+
+            // 아직 등록하지 않은 일정에는 삭제 버튼을 표시하지 않는다.
+            if (id != null) {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        // 삭제는 확인창에서 확정한 뒤 실행한다.
+                        deleteError = null
+                        showDeleteDialog = true
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("삭제")
+                }
+            }
+        }
+
+        // 기존 일정의 삭제 버튼을 눌렀을 때만 확인창을 표시한다.
+        if (showDeleteDialog && id != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    // 삭제 요청 중에는 창 밖 터치나 뒤로 가기로 닫지 않는다.
+                    if (!saving) {
+                        showDeleteDialog = false
+                    }
+                },
+                title = {
+                    Text("일정을 삭제할까요?")
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // 아직 저장하지 않은 수정 제목 대신 서버에서 가져온 제목을 표시한다.
+                        Text(initial.getString("title").orEmpty())
+                        Text("삭제한 일정은 복구할 수 없습니다.")
+
+                        // 삭제 실패 시 창을 유지하고 원인을 안내한다.
+                        deleteError?.let { message ->
+                            Text(
+                                text = message,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !saving,
+                        onClick = {
+                            // 코루틴 시작 전에 잠가 연속 클릭으로 인한 중복 요청을 막는다.
+                            if (!saving) {
+                                saving = true
+                                deleteError = null
+
+                                scope.launch {
+                                    try {
+                                        ScheduleApi.deleteSchedule(id)
+
+                                        // 삭제 성공 후 확인창을 닫고 목록을 다시 조회한다.
+                                        showDeleteDialog = false
+                                        onDeleted()
+                                    } catch (e: CancellationException) {
+                                        // 화면 재생성 등으로 취소된 요청은 취소 상태를 유지한다.
+                                        throw e
+                                    } catch (e: ApiHttpException) {
+                                        if (e.statusCode == 404) {
+                                            // 웹 등에서 이미 삭제되어 대상이 없어도 목록을 갱신한다.
+                                            showDeleteDialog = false
+                                            onDeleted()
+                                        } else {
+                                            deleteError = e.message
+                                                ?: "일정을 삭제하지 못했습니다."
+                                        }
+                                    } catch (e: Exception) {
+                                        // 연결 실패 시 삭제 여부를 확정할 수 없으므로 결과 확인을 안내한다.
+                                        deleteError =
+                                            "삭제 결과를 확인하지 못했습니다. " +
+                                                    "연결 상태를 확인한 뒤 다시 시도해 주세요."
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(if (saving) "삭제 중…" else "삭제")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !saving,
+                        onClick = {
+                            // 서버 요청 없이 확인창만 닫는다.
+                            showDeleteDialog = false
+                        }
+                    ) {
+                        Text("취소")
+                    }
+                }
+            )
         }
     }
 }

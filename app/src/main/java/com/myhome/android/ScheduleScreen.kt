@@ -83,6 +83,12 @@ fun ScheduleRoute(
                 reloadCount++
                 formArgs = null
             },
+            onDeleted = {
+                // 삭제 전 보고 있던 날짜와 페이지를 유지하며 목록을 다시 조회한다.
+                // 페이지 수가 줄면 기존 currentPage 계산이 유효한 페이지를 표시한다.
+                reloadCount++
+                formArgs = null
+            },
             modifier = modifier
         )
 
