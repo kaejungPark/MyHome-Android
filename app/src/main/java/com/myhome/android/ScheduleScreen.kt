@@ -20,6 +20,8 @@ import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
 
 // 기존 대시보드·생활비 화면과 같은 계열의 색상을 사용한다.
 private val ScheduleNavy = Color(0xFF172B55)
@@ -60,6 +62,62 @@ fun ScheduleRoute(
 
     // 같은 월에서도 서버 데이터를 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
+
+    // 목록의 완료 상태 변경 요청을 실행한다.
+    // 재조회용 key 블록 밖에 두어 목록이 갱신되어도 요청 처리를 유지한다.
+    val scope = rememberCoroutineScope()
+
+    // 한 번에 한 일정만 변경하며, 요청 중 다른 일정의 조작도 막는다.
+    var savingId by remember { mutableStateOf<Long?>(null) }
+    var toggleError by remember { mutableStateOf<String?>(null) }
+
+    // 완료 변경 요청 중에는 휴대폰 뒤로 가기로 화면을 닫지 않는다.
+    BackHandler(enabled = savingId != null) { }
+
+    /**
+     * 선택한 일정의 완료 여부를 반대로 변경한다.
+     * 체크 표시는 먼저 바꾸지 않고 서버 저장 후 재조회한 결과로 갱신한다.
+     */
+    fun toggleCompleted(item: ScheduleItem) {
+        if (savingId != null) return
+
+        savingId = item.id
+        toggleError = null
+
+        scope.launch {
+            try {
+                // 기존 수정 API가 전체 입력값을 받으므로 조회한 정보를 함께 전달한다.
+                ScheduleApi.saveSchedule(
+                    id = item.id,
+                    title = item.title,
+                    scheduleType = item.scheduleType,
+                    startDate = item.startDate,
+                    dueDate = item.dueDate,
+                    completed = !item.completed,
+                    amount = item.amount,
+                    memo = item.memo.orEmpty()
+                )
+
+                // 선택한 날짜와 페이지는 유지하고 서버의 최신 목록을 다시 조회한다.
+                reloadCount++
+            } catch (e: CancellationException) {
+                // 화면 재생성 등에 따른 취소는 일반 오류로 표시하지 않는다.
+                throw e
+            } catch (e: ApiHttpException) {
+                toggleError = if (e.statusCode == 404) {
+                    "일정이 삭제되었거나 찾을 수 없습니다. 새로고침해 주세요."
+                } else {
+                    e.message ?: "완료 상태를 변경하지 못했습니다."
+                }
+            } catch (e: Exception) {
+                // 통신 실패 시 서버 반영 여부를 단정하지 않고 재조회를 안내한다.
+                toggleError =
+                    "변경 결과를 확인하지 못했습니다. 연결 상태를 확인하고 새로고침해 주세요."
+            } finally {
+                savingId = null
+            }
+        }
+    }
 
     // null이면 목록, 값이 있으면 추가·수정 화면을 표시한다.
     // Bundle 안의 ID 유무로 등록과 수정을 구분한다.
@@ -129,7 +187,10 @@ fun ScheduleRoute(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) {
+                TextButton(
+                    enabled = savingId == null,
+                    onClick = onBack
+                ) {
                     Text("‹ 홈")
                 }
 
@@ -142,8 +203,12 @@ fun ScheduleRoute(
                 )
 
                 TextButton(
-                    enabled = result != null || error != null,
-                    onClick = { reloadCount++ }
+                    enabled = savingId == null && (result != null || error != null),
+                    onClick = {
+                        // 변경 결과가 불확실한 경우에도 최신 서버 상태를 다시 확인한다.
+                        toggleError = null
+                        reloadCount++
+                    }
                 ) {
                     Text("새로고침")
                 }
@@ -205,6 +270,18 @@ fun ScheduleRoute(
                 Text("+ 일정 추가")
             }
 
+            // 요청 진행 상황과 완료 변경 오류를 목록 위에 표시한다.
+            if (savingId != null) {
+                Text("완료 상태를 변경하는 중…")
+            }
+
+            toggleError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             // 로딩과 오류를 실제 일정 0건과 구분한다.
             val data = result
             val loadError = error
@@ -260,6 +337,10 @@ fun ScheduleRoute(
                                 items(visibleItems, key = { it.id }) { item ->
                                     ScheduleItemCard(
                                         item = item,
+                                        // 저장 중에는 체크박스와 수정 화면 진입을 모두 막는다.
+                                        enabled = savingId == null,
+                                        onToggle = { toggleCompleted(item) },
+
                                         onClick = {
                                             // 서버에서 조회한 값을 입력 화면에 복사한다.
                                             // ID를 함께 전달하므로 저장할 때 수정 요청으로 처리한다.
@@ -292,7 +373,8 @@ fun ScheduleRoute(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TextButton(
-                                    enabled = currentPage > 1,
+                                    // 저장 중에는 이전 페이지로 이동하지 못하게 한다.
+                                    enabled = currentPage > 1 && savingId == null,
                                     onClick = { page = currentPage - 1 }
                                 ) {
                                     Text("이전")
@@ -301,7 +383,8 @@ fun ScheduleRoute(
                                 Text("$currentPage / $totalPages")
 
                                 TextButton(
-                                    enabled = currentPage < totalPages,
+                                    // 저장 중에는 다음 페이지로 이동하지 못하게 한다.
+                                    enabled = currentPage < totalPages && savingId == null,
                                     onClick = { page = currentPage + 1 }
                                 ) {
                                     Text("다음")
@@ -316,13 +399,15 @@ fun ScheduleRoute(
 }
 
 /**
- * 일정의 제목·유형·완료 상태·기간을 표시한다.
- * 카드를 누르면 선택한 일정의 수정 화면을 연다.
- * 금액과 메모는 값이 있을 때만 표시한다.
+ * 일정 정보와 완료 체크박스를 표시한다.
+ * 체크박스는 완료 상태를 변경하고, 카드 본문은 수정 화면을 연다.
+ * 저장 중에는 두 동작을 모두 비활성화한다.
  */
 @Composable
 private fun ScheduleItemCard(
     item: ScheduleItem,
+    enabled: Boolean,
+    onToggle: () -> Unit,
     onClick: () -> Unit
 ) {
     val typeName = when (item.scheduleType) {
@@ -334,46 +419,73 @@ private fun ScheduleItemCard(
 
     Card(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            Text(
-                text = item.title,
-                color = ScheduleNavy,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+            // 체크박스 클릭은 내부에서 처리하므로 카드의 수정 동작과 구분된다.
+            // 체크 상태는 서버에서 받은 완료 여부를 기준으로 표시한다.
+            Checkbox(
+                checked = item.completed,
+                enabled = enabled,
+                onCheckedChange = { onToggle() }
             )
 
-            Text(
-                text = "$typeName · ${if (item.completed) "완료" else "미완료"}",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    color = ScheduleNavy,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
 
-            // 하루짜리 일정은 날짜를 한 번만 표시한다.
-            Text(
-                text = if (item.startDate == item.dueDate) {
-                    item.startDate
-                } else {
-                    "${item.startDate} ~ ${item.dueDate}"
-                },
-                style = MaterialTheme.typography.bodySmall
-            )
+                Text(
+                    text = "$typeName · ${if (item.completed) "완료" else "미완료"}",
+                    style = MaterialTheme.typography.bodySmall
+                )
 
-            item.amount?.let { amount ->
-                // 금액의 소수 자릿수를 유지하면서 천 단위 쉼표를 표시한다.
-                val formatter = NumberFormat.getNumberInstance(Locale.KOREA).apply {
-                    maximumFractionDigits = amount.scale().coerceAtLeast(0)
+                // 하루짜리 일정은 날짜를 한 번만 표시한다.
+                Text(
+                    text = if (item.startDate == item.dueDate) {
+                        item.startDate
+                    } else {
+                        "${item.startDate} ~ ${item.dueDate}"
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                // 관련 금액이 있는 일정만 금액을 표시한다.
+                item.amount?.let { amount ->
+                    val formatter =
+                        NumberFormat.getNumberInstance(Locale.KOREA).apply {
+                            maximumFractionDigits = amount.scale().coerceAtLeast(0)
+                        }
+
+                    Text(
+                        text = "${formatter.format(amount)}원",
+                        color = ScheduleNavy
+                    )
                 }
-                Text("${formatter.format(amount)}원", color = ScheduleNavy)
-            }
 
-            item.memo?.takeIf { it.isNotBlank() }?.let { memo ->
-                Text(memo, style = MaterialTheme.typography.bodySmall)
+                // 비어 있는 메모는 공간을 차지하지 않도록 생략한다.
+                item.memo?.takeIf { it.isNotBlank() }?.let { memo ->
+                    Text(
+                        text = memo,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }
