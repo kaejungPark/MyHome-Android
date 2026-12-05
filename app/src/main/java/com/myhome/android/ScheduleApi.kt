@@ -6,23 +6,25 @@ import java.math.BigDecimal
 import org.json.JSONObject
 
 /**
- * 일정 목록에서 사용할 정보다.
+ * 목록 표시와 수정 화면의 초기값으로 사용하는 일정 정보다.
  * 날짜는 서버가 반환하는 yyyy-MM-dd 형식으로 보관한다.
  */
 data class ScheduleItem(
-    val id: Long,
-    val title: String,
-    val scheduleType: String,
-    val startDate: String,
-    val dueDate: String,
-    val completed: Boolean,
-    val amount: BigDecimal?,
-    val memo: String?
+    val id: Long,              // 수정·삭제할 일정을 구분하는 서버 ID
+    val title: String,         // 일정 제목
+    val scheduleType: String,  // GENERAL: 일반, PAYMENT: 납부, RENEWAL: 갱신
+    val startDate: String,     // 일정 시작일. 날짜별 목록에서 해당 날짜도 포함한다.
+    val dueDate: String,       // 일정 마감일. 날짜별 목록에서 해당 날짜도 포함한다.
+    val completed: Boolean,   // true: 완료, false: 미완료
+    val amount: BigDecimal?,   // 선택 금액. 미입력인 null과 입력 금액 0은 구분한다.
+    val memo: String?          // 선택 메모. 서버에서 값이 없으면 null로 반환한다.
 )
 
 /**
- * 기존 월별 일정 API를 이용해 선택한 월의 전체 일정을 가져온다.
+ * 일정의 월별 조회와 등록·수정·삭제 요청을 담당한다.
+ * 월별 조회는 서버의 여러 페이지를 합쳐 반환한다.
  * 날짜별 필터링과 화면의 5개 단위 페이지 처리는 ScheduleScreen에서 수행한다.
+ * 세션 쿠키와 HTTP 응답 처리는 공통 ApiClient에 맡긴다.
  */
 object ScheduleApi {
 
@@ -36,10 +38,17 @@ object ScheduleApi {
             "조회 월은 yyyy-MM 형식이어야 합니다."
         }
 
+        // 서버의 각 페이지에서 받은 일정을 하나의 목록으로 모은다.
         val items = mutableListOf<ScheduleItem>()
+
+        // 서버 페이지는 1부터 시작하며, 앱 화면의 5개 단위 페이지와는 별개다.
         var page = 1
+
+        // 실제 조회 응답에 포함된 전체 페이지 수를 사용한다.
         var totalPages: Int
 
+        // 일정이 0건이어도 첫 요청은 실행해 서버 응답을 확인한다.
+        // totalPages가 0이면 첫 응답 처리 후 반복을 종료한다.
         do {
             // 화면을 나갔다면 다음 페이지 요청을 시작하지 않는다.
             currentCoroutineContext().ensureActive()
@@ -86,13 +95,16 @@ object ScheduleApi {
             page++
         } while (page <= totalPages)
 
-        // 조회 도중 데이터 이동으로 같은 ID가 중복되더라도 목록 키는 중복되지 않게 한다.
+        // 같은 ID가 여러 페이지에 포함되어도 화면 목록의 키가 중복되지 않게 한다.
+        // 페이지별 조회 시점은 서로 다르므로, 중복 제거가 동시 변경에 따른 누락까지 해결하지는 않는다.
         return items.distinctBy { it.id }
     }
 
     /**
      * ID가 없으면 새 일정을 등록하고, 있으면 기존 일정을 수정한다.
-     * 로그인 사용자와 수정 권한은 서버에서 다시 검사한다.
+     * 수정 요청은 완료 여부뿐 아니라 제목·기간·금액·메모도 함께 전달한다.
+     * 목록의 완료 체크박스에서도 사용하는 전체 수정 API다.
+     * 로그인 사용자와 수정 권한, 입력값의 최종 검증은 서버에서 처리한다.
      */
     suspend fun saveSchedule(
         id: Long?,
