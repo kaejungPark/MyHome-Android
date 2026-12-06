@@ -44,6 +44,8 @@ fun ScheduleForm(
     var scheduleType by rememberSaveable {
         mutableStateOf(initial.getString("scheduleType") ?: "GENERAL")
     }
+    // 추가 화면은 목록에서 선택한 날짜를, 수정 화면은 기존 일정의 날짜를 전달받는다.
+    // 날짜는 화면 진입에 필요한 값이므로 전달되지 않았다면 초기화 단계에서 오류를 발생시킨다.
     var startDate by rememberSaveable {
         mutableStateOf(requireNotNull(initial.getString("startDate")))
     }
@@ -53,6 +55,8 @@ fun ScheduleForm(
     var completed by rememberSaveable {
         mutableStateOf(initial.getBoolean("completed", false))
     }
+    // 입력 중 빈칸이나 소수점을 표현할 수 있도록 금액을 문자열로 보관한다.
+    // 저장할 때 BigDecimal로 변환하며, 빈칸은 선택 금액 없음(null)으로 처리한다.
     var amountText by rememberSaveable {
         mutableStateOf(initial.getString("amount").orEmpty())
     }
@@ -81,6 +85,8 @@ fun ScheduleForm(
     fun save() {
         if (saving) return
 
+        // 숫자 변환 실패는 예외 대신 null로 받는다.
+        // 빈칸도 null이 되므로 아래 검증에서 미입력과 잘못된 입력을 구분한다.
         val rawAmount = amountText.trim()
         val amount = rawAmount.toBigDecimalOrNull()
 
@@ -409,6 +415,8 @@ private fun ScheduleDateButton(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         onClick = {
+            // 문자열의 월은 1~12지만 Android 날짜 선택기의 월은 0~11이다.
+            // 창을 열 때는 월에서 1을 빼고, 선택 결과를 문자열로 만들 때는 1을 더한다.
             val parts = value.split("-").map { it.toInt() }
 
             DatePickerDialog(

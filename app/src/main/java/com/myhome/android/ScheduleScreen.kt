@@ -77,6 +77,8 @@ fun ScheduleRoute(
     /**
      * 선택한 일정의 완료 여부를 반대로 변경한다.
      * 체크 표시는 먼저 바꾸지 않고 서버 저장 후 재조회한 결과로 갱신한다.
+     * 전체 수정 API를 사용하므로 나머지 필드도 현재 조회값으로 함께 전송한다.
+     * 다른 화면에서 동시에 수정했다면 그 변경을 이전 조회값으로 덮어쓸 수 있다.
      */
     fun toggleCompleted(item: ScheduleItem) {
         if (savingId != null) return
@@ -150,15 +152,19 @@ fun ScheduleRoute(
             modifier = modifier
         )
 
-        // 입력 화면을 표시하는 동안 아래 목록 화면은 구성하지 않는다.
+        // 입력 화면이 열린 동안 목록 영역은 구성에서 제외한다.
+        // 목록으로 돌아오면 아래 조회 영역이 다시 구성되어 서버 데이터를 새로 가져온다.
         return
     }
 
     val month = selectedDate.take(7)
 
-    // 같은 월에서 날짜만 바꾸면 이미 조회한 월 데이터를 재사용한다.
-    // 다른 월로 이동하거나 새로고침하면 이전 결과와 오류를 초기화한다.
+    // 목록을 표시하는 동안 같은 월의 날짜만 바꾸면 조회 결과를 재사용한다.
+    // 월이나 reloadCount가 바뀌면 결과·오류 상태를 초기화하고 다시 조회한다.
+    // 입력 화면을 다녀온 경우에도 이 영역이 다시 구성되어 조회가 실행된다.
     key(month, reloadCount) {
+        // null은 아직 조회 결과가 없는 상태이고, 빈 List는 조회에 성공했지만 일정이 없는 상태다.
+        // error가 있으면 조회 실패이므로 0건으로 안내하지 않는다.
         var result by remember {
             mutableStateOf<List<ScheduleItem>?>(null)
         }
