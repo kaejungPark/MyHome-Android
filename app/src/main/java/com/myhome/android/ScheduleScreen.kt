@@ -226,6 +226,8 @@ fun ScheduleRoute(
             ) {
                 // 날짜 버튼을 누르면 현재 선택한 날짜에서 달력을 연다.
                 OutlinedButton(
+                    // 완료 상태를 저장하는 동안 조회 날짜를 변경하지 못하게 한다.
+                    enabled = savingId == null,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val parts = selectedDate.split("-").map { it.toInt() }
@@ -254,6 +256,8 @@ fun ScheduleRoute(
                 }
 
                 TextButton(
+                    // 완료 상태 저장 중에는 오늘 날짜로 이동하지 않는다.
+                    enabled = savingId == null,
                     onClick = {
                         selectedDate = currentScheduleDate()
                         page = 1
@@ -263,8 +267,10 @@ fun ScheduleRoute(
                 }
             }
 
-            // 목록에서 선택한 날짜를 새 일정의 시작일과 마감일 기본값으로 전달한다.
+            // 목록에서 선택한 날짜를 새 일정의 기본 날짜로 전달한다.
             Button(
+                // 완료 상태 저장이 끝난 뒤에만 입력 화면을 열 수 있다.
+                enabled = savingId == null,
                 onClick = {
                     formArgs = Bundle().apply {
                         putString("startDate", selectedDate)
