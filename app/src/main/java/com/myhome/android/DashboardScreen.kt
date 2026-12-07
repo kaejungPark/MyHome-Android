@@ -207,9 +207,11 @@ fun DashboardScreen(
             }
 
             if (isLoggedIn) {
+                // 요약 카드에서 각 기능의 화면으로 이동할 수 있도록 전달한다.
                 DashboardSummary(
                     onOpenShopping = onOpenShopping,
-                    onOpenExpense = onOpenExpense
+                    onOpenExpense = onOpenExpense,
+                    onOpenSchedule = onOpenSchedule
                 )
             } else {
                 // 흰색 카드 안에 기존 로그인 폼을 표시한다.
@@ -251,11 +253,15 @@ fun DashboardScreen(
     }
 }
 
-// 장보기와 생활비 요약에서 각각 해당 화면으로 이동한다.
+/**
+ * 생활비, 장보기, 일정 요약을 표시한다.
+ * 각 요약에서 해당 기능의 화면으로 이동한다.
+ */
 @Composable
 private fun DashboardSummary(
     onOpenShopping: (Boolean) -> Unit,
-    onOpenExpense: () -> Unit
+    onOpenExpense: () -> Unit,
+    onOpenSchedule: () -> Unit
 ) {
     // null은 아직 조회하지 않은 상태이며, 0은 실제 조회 결과다.
     var pendingCount by remember { mutableStateOf<Long?>(null) }
@@ -356,10 +362,9 @@ private fun DashboardSummary(
         }
     }
 
-    // 일정 API를 연결할 위치를 표시한다.
-    DashboardPendingCard(
-        title = "다가오는 일정",
-        description = "예정된 생활 일정 · 연동 예정"
+    // 서버에서 조회한 미완료 일정을 최대 3건 표시한다.
+    ScheduleSummaryCard(
+        onOpenSchedule = onOpenSchedule
     )
 }
 
