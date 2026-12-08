@@ -50,13 +50,15 @@ private fun currentScheduleDate(): String {
 @Composable
 fun ScheduleRoute(
     onBack: () -> Unit,
+    initialDate: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
 
-    // 화면 회전 후에도 사용자가 선택한 날짜와 페이지를 유지한다.
-    var selectedDate by rememberSaveable {
-        mutableStateOf(currentScheduleDate())
+    // 첫 진입에는 전달받은 날짜를 사용하고, 없으면 오늘 날짜를 선택한다.
+    // 이후 날짜 변경이나 화면 회전에서는 사용자가 선택한 날짜를 유지한다.
+    var selectedDate by rememberSaveable(initialDate) {
+        mutableStateOf(initialDate ?: currentScheduleDate())
     }
     var page by rememberSaveable { mutableStateOf(1) }
 

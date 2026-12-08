@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import androidx.compose.foundation.clickable
 
 /**
  * 대시보드에 마감이 가까운 미완료 일정과 기한이 지난 일정을 표시한다.
@@ -30,7 +31,8 @@ import kotlinx.coroutines.CancellationException
  */
 @Composable
 fun ScheduleSummaryCard(
-    onOpenSchedule: () -> Unit,
+    // 날짜가 있으면 해당 마감일로 이동하고, null이면 오늘 날짜로 이동한다.
+    onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // 조회 전 상태를 실제 조회 결과인 0건과 구분한다.
@@ -146,7 +148,16 @@ fun ScheduleSummaryCard(
                                     "마감 ${item.dueDate}"
                             }
 
+                            // 제목과 마감일 영역 전체를 누르면 해당 날짜의 일정 목록으로 이동한다.
                             Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        onClickLabel = "마감일의 일정 보기"
+                                    ) {
+                                        onOpenSchedule(item.dueDate)
+                                    }
+                                    .padding(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
@@ -179,9 +190,9 @@ fun ScheduleSummaryCard(
                 }
             }
 
-            // 기존 일정 화면을 연다. 특정 일정의 날짜를 선택하는 기능은 아니다.
+            // 일반 일정 보기 버튼은 오늘 날짜의 목록을 연다.
             TextButton(
-                onClick = onOpenSchedule,
+                onClick = { onOpenSchedule(null) },
                 modifier = Modifier.align(Alignment.End)
             ) {
                 Text("일정 보기 ›")

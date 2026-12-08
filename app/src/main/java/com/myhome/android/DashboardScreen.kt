@@ -48,7 +48,7 @@ fun DashboardScreen(
     onLogoutSuccess: () -> Unit,
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
-    onOpenSchedule: () -> Unit,
+    onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -244,10 +244,11 @@ fun DashboardScreen(
 
         // 로그인 후에는 화면 아래에 주요 메뉴를 표시한다.
         if (isLoggedIn) {
+            // 하단 일정 메뉴는 특정 날짜를 지정하지 않고 오늘 날짜로 연다.
             DashboardBottomMenu(
                 onOpenShopping = { onOpenShopping(false) },
                 onOpenExpense = onOpenExpense,
-                onOpenSchedule = onOpenSchedule
+                onOpenSchedule = { onOpenSchedule(null) }
             )
         }
     }
@@ -261,7 +262,7 @@ fun DashboardScreen(
 private fun DashboardSummary(
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
-    onOpenSchedule: () -> Unit
+    onOpenSchedule: (String?) -> Unit
 ) {
     // null은 아직 조회하지 않은 상태이며, 0은 실제 조회 결과다.
     var pendingCount by remember { mutableStateOf<Long?>(null) }

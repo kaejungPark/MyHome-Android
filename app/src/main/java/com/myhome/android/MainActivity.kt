@@ -126,6 +126,12 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(false)
                 }
 
+                // 일정 화면을 처음 열 때 선택할 날짜다.
+                // null이면 오늘 날짜로 열고, 날짜가 있으면 해당 날짜로 연다.
+                var scheduleInitialDate by rememberSaveable {
+                    mutableStateOf<String?>(null)
+                }
+
                 // 다시 시도 버튼을 누를 때 값을 증가시켜 로그인 상태를 재조회한다.
                 var checkAttempt by remember {
                     mutableStateOf(0)
@@ -266,9 +272,10 @@ class MainActivity : ComponentActivity() {
                         }
 
                         scheduleVisible -> {
-                            // 일정 화면에 시스템 영역 여백과 홈 이동 동작을 전달한다.
+                            // 대시보드에서 선택한 날짜와 홈으로 돌아가는 동작을 전달한다.
                             ScheduleRoute(
                                 onBack = { currentScreen = "home" },
+                                initialDate = scheduleInitialDate,
                                 modifier = screenModifier
                             )
                         }
@@ -331,8 +338,9 @@ class MainActivity : ComponentActivity() {
                                     // 생활비 메뉴 또는 합계 카드를 누르면 월별 지출 화면을 연다.
                                     currentScreen = "expense"
                                 },
-                                onOpenSchedule = {
+                                onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
+                                    scheduleInitialDate = date
                                     currentScreen = "schedule"
                                 },
                                 modifier = screenModifier
