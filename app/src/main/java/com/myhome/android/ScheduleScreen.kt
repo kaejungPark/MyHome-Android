@@ -29,6 +29,16 @@ private val ScheduleBackground = Color(0xFFF3F5FA)
 private const val SCHEDULE_PAGE_SIZE = 5
 
 /**
+ * 선택한 날짜의 일정을 완료 여부로 구분하는 필터다.
+ * label은 버튼과 조회 건수 안내에 사용한다.
+ */
+private enum class ScheduleStatusFilter(val label: String) {
+    ALL("전체"),
+    INCOMPLETE("미완료"),
+    COMPLETED("완료")
+}
+
+/**
  * 기기의 오늘 날짜를 서버와 동일한 yyyy-MM-dd 형식으로 반환한다.
  */
 private fun currentScheduleDate(): String {
@@ -61,6 +71,11 @@ fun ScheduleRoute(
         mutableStateOf(initialDate ?: currentScheduleDate())
     }
     var page by rememberSaveable { mutableStateOf(1) }
+
+    // 기본값은 전체다. 화면 회전이나 입력 화면을 다녀와도 선택을 유지한다.
+    var statusFilter by rememberSaveable {
+        mutableStateOf(ScheduleStatusFilter.ALL)
+    }
 
     // 같은 월에서도 서버 데이터를 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
@@ -139,8 +154,10 @@ fun ScheduleRoute(
                 formArgs = null
             },
             onSaved = { savedStartDate ->
-                // 저장한 일정이 보이도록 시작일의 첫 페이지로 이동한다.
+                // 저장한 일정이 완료 여부 필터 때문에 숨지 않도록 전체로 전환한다.
+                // 시작일의 첫 페이지로 이동하고 서버 데이터를 다시 조회한다.
                 selectedDate = savedStartDate
+                statusFilter = ScheduleStatusFilter.ALL
                 page = 1
                 reloadCount++
                 formArgs = null
@@ -269,6 +286,30 @@ fun ScheduleRoute(
                 }
             }
 
+            // 선택한 날짜의 일정을 전체·미완료·완료로 나눠 표시한다.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ScheduleStatusFilter.values().forEach { filter ->
+                    FilterChip(
+                        selected = statusFilter == filter,
+                        // 완료 상태 저장 중에는 조회 조건을 바꾸지 못하게 한다.
+                        enabled = savingId == null,
+                        onClick = {
+                            if (statusFilter != filter) {
+                                // 필터를 변경하면 첫 페이지부터 표시한다.
+                                statusFilter = filter
+                                page = 1
+                            }
+                        },
+                        label = {
+                            Text(filter.label)
+                        }
+                    )
+                }
+            }
+
             // 목록에서 선택한 날짜를 새 일정의 기본 날짜로 전달한다.
             Button(
                 // 완료 상태 저장이 끝난 뒤에만 입력 화면을 열 수 있다.
@@ -316,32 +357,53 @@ fun ScheduleRoute(
                 }
 
                 else -> {
-                    // yyyy-MM-dd는 자릿수가 고정되어 문자열로 날짜 순서를 비교할 수 있다.
-                    // 시작일과 마감일도 포함하므로 여러 날에 걸친 일정이 표시된다.
+                    // 시작일과 마감일을 포함해 선택한 날짜에 해당하는 일정을 먼저 추린다.
                     val dailyItems = data.filter { item ->
                         item.startDate <= selectedDate &&
                                 selectedDate <= item.dueDate
                     }
 
+                    // 이미 조회한 월별 데이터에서 완료 여부를 구분한다.
+                    // 필터만 변경할 때는 서버에 다시 요청하지 않는다.
+                    val filteredItems = when (statusFilter) {
+                        ScheduleStatusFilter.ALL -> dailyItems
+                        ScheduleStatusFilter.INCOMPLETE ->
+                            dailyItems.filter { !it.completed }
+                        ScheduleStatusFilter.COMPLETED ->
+                            dailyItems.filter { it.completed }
+                    }
+
+                    // 화면에 선택된 조건과 일치하는 전체 건수를 표시한다.
                     Text(
-                        text = "선택한 날짜의 일정 ${dailyItems.size}건",
+                        text = "선택한 날짜 · ${statusFilter.label} ${filteredItems.size}건",
                         color = ScheduleNavy
                     )
 
-                    if (dailyItems.isEmpty()) {
-                        Text("선택한 날짜에 등록된 일정이 없습니다.")
-                    } else {
-                        val totalPages =
-                            (dailyItems.size - 1) / SCHEDULE_PAGE_SIZE + 1
+                    if (filteredItems.isEmpty()) {
+                        // 조회에 성공했지만 선택한 조건의 일정이 없는 경우를 안내한다.
+                        val emptyMessage = when (statusFilter) {
+                            ScheduleStatusFilter.ALL ->
+                                "선택한 날짜에 등록된 일정이 없습니다."
+                            ScheduleStatusFilter.INCOMPLETE ->
+                                "선택한 날짜에 미완료 일정이 없습니다."
+                            ScheduleStatusFilter.COMPLETED ->
+                                "선택한 날짜에 완료한 일정이 없습니다."
+                        }
 
-                        // 새로고침 후 건수가 줄어도 유효한 페이지를 표시한다.
+                        Text(emptyMessage)
+                    } else {
+                        // 완료 여부까지 반영한 목록을 기준으로 5개씩 나눈다.
+                        val totalPages =
+                            (filteredItems.size - 1) / SCHEDULE_PAGE_SIZE + 1
+
+                        // 완료 처리나 삭제로 마지막 페이지가 사라져도 유효한 페이지로 보정한다.
                         val currentPage = page.coerceIn(1, totalPages)
-                        val visibleItems = dailyItems
+                        val visibleItems = filteredItems
                             .drop((currentPage - 1) * SCHEDULE_PAGE_SIZE)
                             .take(SCHEDULE_PAGE_SIZE)
 
-                        // 날짜나 페이지가 바뀌면 목록 스크롤을 처음부터 시작한다.
-                        key(selectedDate, currentPage) {
+                        // 날짜·필터·페이지가 바뀌면 목록 스크롤을 처음부터 시작한다.
+                        key(selectedDate, statusFilter, currentPage) {
                             LazyColumn(
                                 modifier = Modifier
                                     .weight(1f)
