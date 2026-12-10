@@ -54,6 +54,33 @@ private fun currentScheduleDate(): String {
 }
 
 /**
+ * 기준 날짜에서 지정한 일수만큼 이동한 날짜를 반환한다.
+ * -1은 이전 날, 1은 다음 날이며 월말·연말도 Calendar가 계산한다.
+ */
+private fun moveScheduleDate(date: String, days: Int): String {
+    // 서버 날짜 형식인 yyyy-MM-dd를 연·월·일로 나눈다.
+    val parts = date.split("-").map { it.toInt() }
+
+    val calendar = Calendar.getInstance().apply {
+        // 현재 시각의 영향을 없애고 전달받은 날짜를 설정한다.
+        clear()
+        set(parts[0], parts[1] - 1, parts[2])
+
+        // 날짜의 일수만 변경해 월·연도가 넘어가는 경우도 처리한다.
+        add(Calendar.DAY_OF_MONTH, days)
+    }
+
+    // 기존 API에서 사용하는 날짜 형식으로 반환한다.
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH)
+    )
+}
+
+/**
  * 선택한 날짜와 기간이 겹치는 일정을 조회 화면에 표시한다.
  * 월 전체 데이터를 받은 뒤 날짜별로 추리고, 한 페이지에 최대 5개를 표시한다.
  */
@@ -243,11 +270,10 @@ fun ScheduleRoute(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 날짜 버튼을 누르면 현재 선택한 날짜에서 달력을 연다.
+                // 날짜 선택은 한 줄 전체를 사용해 날짜와 달력 기능을 쉽게 확인하게 한다.
                 OutlinedButton(
-                    // 완료 상태를 저장하는 동안 조회 날짜를 변경하지 못하게 한다.
                     enabled = savingId == null,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val parts = selectedDate.split("-").map { it.toInt() }
 
@@ -262,8 +288,9 @@ fun ScheduleRoute(
                                     day
                                 )
 
-                                // 날짜를 바꾸면 해당 날짜의 첫 페이지로 이동한다.
+                                // 새 날짜의 첫 페이지로 이동하고 이전 변경 오류를 지운다.
                                 page = 1
+                                toggleError = null
                             },
                             parts[0],
                             parts[1] - 1,
@@ -274,15 +301,45 @@ fun ScheduleRoute(
                     Text("$selectedDate · 날짜 선택")
                 }
 
-                TextButton(
-                    // 완료 상태 저장 중에는 오늘 날짜로 이동하지 않는다.
-                    enabled = savingId == null,
-                    onClick = {
-                        selectedDate = currentScheduleDate()
-                        page = 1
-                    }
+                // 달력을 열지 않고 하루씩 이동하거나 오늘 날짜로 돌아온다.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("오늘")
+                    TextButton(
+                        // 완료 상태를 저장하는 동안 날짜 이동을 막는다.
+                        enabled = savingId == null,
+                        onClick = {
+                            selectedDate = moveScheduleDate(selectedDate, -1)
+                            page = 1
+                            toggleError = null
+                        }
+                    ) {
+                        Text("‹ 이전 날")
+                    }
+
+                    TextButton(
+                        enabled = savingId == null,
+                        onClick = {
+                            selectedDate = currentScheduleDate()
+                            page = 1
+                            toggleError = null
+                        }
+                    ) {
+                        Text("오늘")
+                    }
+
+                    TextButton(
+                        enabled = savingId == null,
+                        onClick = {
+                            selectedDate = moveScheduleDate(selectedDate, 1)
+                            page = 1
+                            toggleError = null
+                        }
+                    ) {
+                        Text("다음 날 ›")
+                    }
                 }
             }
 
