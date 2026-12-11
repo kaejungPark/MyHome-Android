@@ -171,7 +171,14 @@ fun ShoppingRoute(
                 // 조회에 성공해 물품이 0건인 경우에는 result가 존재하므로 빈 목록 안내가 표시된다.
                 loading = result == null && loadError == null,
                 errorMessage = loadError,
-                onRetry = { reloadCount++ },
+                onRetry = {
+                    // 이전 구매 상태 변경 오류를 지우고 서버의 최신 결과를 확인한다.
+                    // reloadCount가 바뀌면 목록과 두 탭의 전체 건수를 함께 다시 조회한다.
+                    if (savingId == null) {
+                        saveError = null
+                        reloadCount++
+                    }
+                },
                 showCompleted = showCompleted,
                 onTabSelected = { selected ->
                     if (selected != showCompleted) {
@@ -305,6 +312,15 @@ fun ShoppingScreen(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineSmall
             )
+
+            // 현재 탭·검색 조건·페이지를 유지하면서 목록과 탭별 건수를 다시 조회한다.
+            TextButton(
+                // 목록 조회 중이거나 구매 상태를 저장하는 동안에는 중복 실행을 막는다.
+                enabled = !loading && savingId == null,
+                onClick = onRetry
+            ) {
+                Text("새로고침")
+            }
 
             ShoppingSearchButton(
                 appliedName = searchName,

@@ -205,6 +205,18 @@ fun ExpenseRoute(
                     fontWeight = FontWeight.Bold
                 )
 
+                // 선택한 월·검색 조건·페이지를 유지하면서 지출 목록과 합계를 다시 조회한다.
+                TextButton(
+                    // 결과 또는 오류가 있으면 조회가 끝난 상태다.
+                    // 조회 중에는 비활성화하고, 실패한 뒤에는 다시 누를 수 있게 한다.
+                    enabled = result != null || error != null,
+                    onClick = {
+                        reloadCount++
+                    }
+                ) {
+                    Text("새로고침")
+                }
+
                 ExpenseSearchButton(
                     appliedTitle = searchTitle,
                     appliedCategoryId = searchCategoryId,
