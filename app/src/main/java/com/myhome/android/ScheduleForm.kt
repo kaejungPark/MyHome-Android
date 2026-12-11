@@ -73,9 +73,71 @@ fun ScheduleForm(
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
 
-    // 실제 요청 중인 동안에는 뒤로 가기로 화면을 닫지 않는다.
+    // 나가기 확인창은 화면 회전 후에도 유지한다.
+    var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
+
+    // 현재 입력값과 진입 당시 값을 비교한다.
+    // 값을 수정했다가 원래대로 되돌리면 변경하지 않은 것으로 처리한다.
+    val hasChanges =
+        title != initial.getString("title").orEmpty() ||
+                scheduleType != (initial.getString("scheduleType") ?: "GENERAL") ||
+                startDate != initial.getString("startDate") ||
+                dueDate != initial.getString("dueDate") ||
+                completed != initial.getBoolean("completed", false) ||
+                amountText != initial.getString("amount").orEmpty() ||
+                memo != initial.getString("memo").orEmpty()
+
+    /**
+     * 저장 중에는 이동을 막고, 변경한 입력이 있을 때만 확인창을 연다.
+     * 취소 버튼과 휴대폰 뒤로 가기에서 공통으로 사용한다.
+     */
+    fun requestLeave() {
+        if (saving) return
+
+        if (hasChanges) {
+            showLeaveDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    // 휴대폰 뒤로 가기도 입력 유실 확인을 거친다.
     BackHandler {
-        if (!saving) onBack()
+        requestLeave()
+    }
+
+    // 나가기를 확정하기 전에는 입력값을 그대로 유지한다.
+    if (showLeaveDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showLeaveDialog = false
+            },
+            title = {
+                Text("저장하지 않고 나갈까요?")
+            },
+            text = {
+                Text("변경한 내용은 저장되지 않습니다.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                        onBack()
+                    }
+                ) {
+                    Text("나가기")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLeaveDialog = false
+                    }
+                ) {
+                    Text("계속 작성")
+                }
+            }
+        )
     }
 
     /**
@@ -282,9 +344,10 @@ fun ScheduleForm(
                 Text(if (saving) "처리 중…" else "저장")
             }
 
+            // 변경한 내용이 있으면 확인 후 목록으로 돌아간다.
             TextButton(
                 enabled = !saving,
-                onClick = onBack
+                onClick = { requestLeave() }
             ) {
                 Text("취소")
             }

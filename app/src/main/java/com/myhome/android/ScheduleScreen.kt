@@ -104,6 +104,16 @@ fun ScheduleRoute(
         mutableStateOf(ScheduleStatusFilter.ALL)
     }
 
+    // 제목 검색어를 보관한다. 검색어가 있으면 선택한 달 전체에서 찾는다.
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    // ALL은 모든 유형이며 나머지는 서버의 일정 유형 코드다.
+    var typeFilter by rememberSaveable { mutableStateOf("ALL") }
+
+    // 검색 조건 영역의 표시 여부와 유형 선택 메뉴를 관리한다.
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+
     // 같은 월에서도 서버 데이터를 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
 
@@ -185,6 +195,8 @@ fun ScheduleRoute(
                 // 시작일의 첫 페이지로 이동하고 서버 데이터를 다시 조회한다.
                 selectedDate = savedStartDate
                 statusFilter = ScheduleStatusFilter.ALL
+                searchQuery = ""
+                typeFilter = "ALL"
                 page = 1
                 reloadCount++
                 formArgs = null
@@ -266,9 +278,10 @@ fun ScheduleRoute(
                 }
             }
 
-            Row(
+            // 날짜 선택 버튼과 하루 이동 버튼을 위아래로 배치한다.
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // 날짜 선택은 한 줄 전체를 사용해 날짜와 달력 기능을 쉽게 확인하게 한다.
                 OutlinedButton(
@@ -339,6 +352,96 @@ fun ScheduleRoute(
                         }
                     ) {
                         Text("다음 날 ›")
+                    }
+                }
+            }
+
+            // 검색 조건은 필요할 때 펼쳐서 목록 공간을 확보한다.
+            TextButton(
+                enabled = savingId == null,
+                onClick = { showSearch = !showSearch }
+            ) {
+                Text(
+                    when {
+                        showSearch -> "검색 조건 접기"
+                        searchQuery.isNotBlank() || typeFilter != "ALL" ->
+                            "검색 조건 보기 · 적용 중"
+                        else -> "제목 검색 · 유형 선택"
+                    }
+                )
+            }
+
+            if (showSearch) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        // 검색 조건이 바뀌면 첫 페이지부터 표시한다.
+                        searchQuery = it
+                        page = 1
+                    },
+                    label = { Text("선택한 달의 일정 제목 검색") },
+                    supportingText = {
+                        Text("검색어 입력 시 ${selectedDate.take(7)} 전체에서 찾습니다.")
+                    },
+                    singleLine = true,
+                    enabled = savingId == null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            enabled = savingId == null,
+                            onClick = { typeMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "유형: " + when (typeFilter) {
+                                    "GENERAL" -> "일반"
+                                    "PAYMENT" -> "납부"
+                                    "RENEWAL" -> "갱신"
+                                    else -> "전체"
+                                }
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = typeMenuExpanded,
+                            onDismissRequest = { typeMenuExpanded = false }
+                        ) {
+                            listOf(
+                                "ALL" to "전체",
+                                "GENERAL" to "일반",
+                                "PAYMENT" to "납부",
+                                "RENEWAL" to "갱신"
+                            ).forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    enabled = savingId == null,
+                                    onClick = {
+                                        typeFilter = code
+                                        page = 1
+                                        typeMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    TextButton(
+                        enabled = savingId == null,
+                        onClick = {
+                            // 검색어와 유형을 초기화한다. 완료 여부 선택은 유지한다.
+                            searchQuery = ""
+                            typeFilter = "ALL"
+                            page = 1
+                        }
+                    ) {
+                        Text("초기화")
                     }
                 }
             }
@@ -420,31 +523,59 @@ fun ScheduleRoute(
                                 selectedDate <= item.dueDate
                     }
 
-                    // 이미 조회한 월별 데이터에서 완료 여부를 구분한다.
-                    // 필터만 변경할 때는 서버에 다시 요청하지 않는다.
-                    val filteredItems = when (statusFilter) {
-                        ScheduleStatusFilter.ALL -> dailyItems
-                        ScheduleStatusFilter.INCOMPLETE ->
-                            dailyItems.filter { !it.completed }
-                        ScheduleStatusFilter.COMPLETED ->
-                            dailyItems.filter { it.completed }
+                    // 공백만 입력했다면 검색하지 않은 상태로 처리한다.
+                    val keyword = searchQuery.trim()
+                    val searching = keyword.isNotEmpty()
+
+                    // 검색어가 있으면 선택한 달 전체에서 찾는다.
+                    // 검색어가 없으면 기존처럼 선택한 날짜에 해당하는 일정만 표시한다.
+                    val dateItems = if (searching) {
+                        data
+                    } else {
+                        data.filter { item ->
+                            item.startDate <= selectedDate &&
+                                    selectedDate <= item.dueDate
+                        }
                     }
 
-                    // 화면에 선택된 조건과 일치하는 전체 건수를 표시한다.
+                    // 날짜 범위, 제목, 유형, 완료 여부 조건을 모두 만족하는 일정만 남긴다.
+                    val filteredItems = dateItems.filter { item ->
+                        val matchesTitle =
+                            !searching || item.title.contains(keyword, ignoreCase = true)
+
+                        val matchesType =
+                            typeFilter == "ALL" || item.scheduleType == typeFilter
+
+                        val matchesStatus = when (statusFilter) {
+                            ScheduleStatusFilter.ALL -> true
+                            ScheduleStatusFilter.INCOMPLETE -> !item.completed
+                            ScheduleStatusFilter.COMPLETED -> item.completed
+                        }
+
+                        matchesTitle && matchesType && matchesStatus
+                    }
+
+                    // 검색 중에는 월 전체 결과라는 점을 표시해 일별 조회와 구분한다.
                     Text(
-                        text = "선택한 날짜 · ${statusFilter.label} ${filteredItems.size}건",
+                        text = if (searching) {
+                            "${selectedDate.take(7)} 검색 결과 · " +
+                                    "${statusFilter.label} ${filteredItems.size}건"
+                        } else {
+                            "선택한 날짜 · ${statusFilter.label} ${filteredItems.size}건"
+                        },
                         color = ScheduleNavy
                     )
 
                     if (filteredItems.isEmpty()) {
-                        // 조회에 성공했지만 선택한 조건의 일정이 없는 경우를 안내한다.
-                        val emptyMessage = when (statusFilter) {
-                            ScheduleStatusFilter.ALL ->
-                                "선택한 날짜에 등록된 일정이 없습니다."
-                            ScheduleStatusFilter.INCOMPLETE ->
+                        // 검색이나 유형 조건 때문에 비어 있는 경우를 별도로 안내한다.
+                        val emptyMessage = when {
+                            searching -> "검색 조건에 맞는 일정이 없습니다."
+                            typeFilter != "ALL" -> "선택한 날짜에 조건에 맞는 일정이 없습니다."
+                            statusFilter == ScheduleStatusFilter.INCOMPLETE ->
                                 "선택한 날짜에 미완료 일정이 없습니다."
-                            ScheduleStatusFilter.COMPLETED ->
+                            statusFilter == ScheduleStatusFilter.COMPLETED ->
                                 "선택한 날짜에 완료한 일정이 없습니다."
+                            else -> "선택한 날짜에 등록된 일정이 없습니다."
                         }
 
                         Text(emptyMessage)
@@ -459,8 +590,8 @@ fun ScheduleRoute(
                             .drop((currentPage - 1) * SCHEDULE_PAGE_SIZE)
                             .take(SCHEDULE_PAGE_SIZE)
 
-                        // 날짜·필터·페이지가 바뀌면 목록 스크롤을 처음부터 시작한다.
-                        key(selectedDate, statusFilter, currentPage) {
+                        // 검색 조건이 바뀌면 첫 항목부터 보이도록 스크롤 상태를 새로 만든다.
+                        key(selectedDate, statusFilter, typeFilter, keyword, currentPage) {
                             LazyColumn(
                                 modifier = Modifier
                                     .weight(1f)
@@ -588,6 +719,30 @@ private fun ScheduleItemCard(
                     text = "$typeName · ${if (item.completed) "완료" else "미완료"}",
                     style = MaterialTheme.typography.bodySmall
                 )
+
+                // 완료한 일정에는 마감 경고를 표시하지 않는다.
+                // 기기의 오늘 날짜를 기준으로 화면이 다시 구성될 때 계산한다.
+                val today = currentScheduleDate()
+
+                val deadlineLabel = when {
+                    item.completed -> null
+                    item.dueDate < today -> "기한 지남"
+                    item.dueDate == today -> "오늘 마감"
+                    else -> null
+                }
+
+                deadlineLabel?.let { label ->
+                    Text(
+                        text = label,
+                        color = if (item.dueDate < today) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            ScheduleNavy
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
                 // 하루짜리 일정은 날짜를 한 번만 표시한다.
                 Text(
