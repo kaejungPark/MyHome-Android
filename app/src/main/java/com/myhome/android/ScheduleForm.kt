@@ -64,6 +64,17 @@ fun ScheduleForm(
         mutableStateOf(initial.getString("memo").orEmpty())
     }
 
+    // 신규 일정의 반복 주기를 관리한다.
+    // NONE은 반복 없음, WEEKLY는 매주, MONTHLY는 매월이다.
+    var repeatType by rememberSaveable {
+        mutableStateOf("NONE")
+    }
+
+    // 반복 종료일은 사용자가 직접 선택하기 전까지 빈값으로 유지한다.
+    var repeatUntil by rememberSaveable {
+        mutableStateOf("")
+    }
+
     // 저장·삭제 중에는 중복 요청과 입력 변경을 막는다.
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -85,7 +96,10 @@ fun ScheduleForm(
                 dueDate != initial.getString("dueDate") ||
                 completed != initial.getBoolean("completed", false) ||
                 amountText != initial.getString("amount").orEmpty() ||
-                memo != initial.getString("memo").orEmpty()
+                memo != initial.getString("memo").orEmpty() ||
+                // 반복 주기나 종료일 변경도 저장하지 않은 입력으로 판단한다.
+                repeatType != "NONE" ||
+                repeatUntil.isNotBlank()
 
     /**
      * 저장 중에는 이동을 막고, 변경한 입력이 있을 때만 확인창을 연다.
@@ -169,6 +183,18 @@ fun ScheduleForm(
             dueDate < startDate ->
                 "마감일은 시작일보다 빠를 수 없습니다."
 
+            // 반복 주기를 선택하면 종료일도 반드시 입력해야 한다.
+            repeatType != "NONE" && repeatUntil.isBlank() ->
+                "반복 종료일을 선택해 주세요."
+
+            // 반복 종료일은 최초 시작일보다 빠를 수 없다.
+            repeatType != "NONE" && repeatUntil < startDate ->
+                "반복 종료일은 시작일보다 빠를 수 없습니다."
+
+            // 반복 일정은 각 회차를 미완료 상태로 생성한다.
+            repeatType != "NONE" && completed ->
+                "반복 일정은 미완료 상태로 등록해 주세요."
+
             // 빈 금액은 허용하고, 입력했다면 음수·지수 표기·과도한 자릿수를 막는다.
             rawAmount.isNotEmpty() &&
                     (!rawAmount.matches(Regex("[0-9]{1,16}(\\.[0-9]{1,2})?")) ||
@@ -200,7 +226,9 @@ fun ScheduleForm(
                     dueDate = dueDate,
                     completed = completed,
                     amount = amount,
-                    memo = memo
+                    memo = memo,
+                    repeatType = repeatType,
+                    repeatUntil = repeatUntil.ifBlank { null }
                 )
 
                 // 저장 성공 후에만 목록으로 돌아간다.
@@ -295,6 +323,91 @@ fun ScheduleForm(
             onSelected = { dueDate = it }
         )
 
+        // 반복 설정은 신규 등록에서만 표시한다.
+        // 기존 일정은 생성된 회차별로 수정한다.
+        if (id == null) {
+            Text(
+                text = "반복 설정",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            // 선택한 반복 주기만 강조해서 표시한다.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "NONE" to "반복 없음",
+                    "WEEKLY" to "매주",
+                    "MONTHLY" to "매월"
+                ).forEach { (code, label) ->
+                    FilterChip(
+                        selected = repeatType == code,
+                        enabled = !saving,
+                        onClick = {
+                            repeatType = code
+
+                            if (code == "NONE") {
+                                // 반복을 해제하면 종료일도 초기화한다.
+                                repeatUntil = ""
+                            } else {
+                                // 반복 일정은 미완료 상태로 시작한다.
+                                completed = false
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            // 반복을 선택한 경우에만 종료일 달력을 표시한다.
+            if (repeatType != "NONE") {
+                val context = LocalContext.current
+
+                OutlinedButton(
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        // 종료일이 없으면 최초 시작일을 기준으로 달력을 연다.
+                        val baseDate = repeatUntil.ifBlank { startDate }
+
+                        val parts = baseDate.split("-").map { it.toInt() }
+
+                        DatePickerDialog(
+                            context,
+                            { _, year, monthIndex, day ->
+                                // 선택한 날짜를 서버의 날짜 형식으로 변환한다.
+                                repeatUntil = String.format(
+                                    Locale.US,
+                                    "%04d-%02d-%02d",
+                                    year,
+                                    monthIndex + 1,
+                                    day
+                                )
+                            },
+                            parts[0],
+                            parts[1] - 1,
+                            parts[2]
+                        ).show()
+                    }
+                ) {
+                    Text(
+                        if (repeatUntil.isBlank()) {
+                            "반복 종료일 선택 *"
+                        } else {
+                            "반복 종료일 *  $repeatUntil"
+                        }
+                    )
+                }
+
+                // 등록 방식과 회차별 관리 기준을 안내한다.
+                Text(
+                    text = "종료일까지 최대 100건이 등록되며, 각 일정은 개별로 수정·삭제할 수 있습니다.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it },
@@ -323,7 +436,9 @@ fun ScheduleForm(
             Checkbox(
                 checked = completed,
                 onCheckedChange = { completed = it },
-                enabled = !saving
+
+                // 반복 등록 시 모든 회차가 미완료로 생성되도록 선택을 막는다.
+                enabled = !saving && repeatType == "NONE"
             )
             Text("완료된 일정")
         }

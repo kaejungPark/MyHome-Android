@@ -4,6 +4,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.math.BigDecimal
 import org.json.JSONObject
+import android.net.Uri
 
 /**
  * 목록 표시와 수정 화면의 초기값으로 사용하는 일정 정보다.
@@ -101,10 +102,9 @@ object ScheduleApi {
     }
 
     /**
-     * ID가 없으면 새 일정을 등록하고, 있으면 기존 일정을 수정한다.
-     * 수정 요청은 완료 여부뿐 아니라 제목·기간·금액·메모도 함께 전달한다.
-     * 목록의 완료 체크박스에서도 사용하는 전체 수정 API다.
-     * 로그인 사용자와 수정 권한, 입력값의 최종 검증은 서버에서 처리한다.
+     * 일반 일정 등록·수정과 반복 일정 등록을 처리한다.
+     * 반복 일정은 신규 등록에서만 사용할 수 있으며,
+     * 기존 일정의 수정과 완료 처리는 해당 회차에만 적용한다.
      */
     suspend fun saveSchedule(
         id: Long?,
@@ -114,9 +114,14 @@ object ScheduleApi {
         dueDate: String,
         completed: Boolean,
         amount: BigDecimal?,
-        memo: String
+        memo: String,
+        repeatType: String = "NONE",
+        repeatUntil: String? = null
     ) {
-        // 백엔드의 ScheduleSaveRequest 형식에 맞춰 요청을 구성한다.
+        // 신규 등록에서 반복 주기를 지정한 경우에만 반복 API를 사용한다.
+        val repeating = id == null && repeatType != "NONE"
+
+        // 기존 일정 저장 요청과 동일한 JSON 본문을 구성한다.
         val body = JSONObject().apply {
             put("title", title.trim())
             put("scheduleType", scheduleType)
@@ -124,15 +129,41 @@ object ScheduleApi {
             put("dueDate", dueDate)
             put("completed", completed)
 
-            // 선택 금액을 비우면 기존 값도 지워지도록 JSON null을 전달한다.
+            // 선택 입력값이 없으면 JSON null을 전달한다.
             put("amount", amount ?: JSONObject.NULL)
             put("memo", memo.trim().ifBlank { null } ?: JSONObject.NULL)
         }
 
-        // 등록과 수정은 모두 데이터 변경 요청이므로 CSRF 토큰을 전달한다.
+        // 일반 등록, 반복 등록, 기존 일정 수정에 맞는 주소를 선택한다.
+        val path = when {
+            id != null -> "/api/schedules/$id"
+
+            repeating -> {
+                // 반복 등록에는 주기와 종료일이 필요하다.
+                require(repeatType in listOf("WEEKLY", "MONTHLY")) {
+                    "반복 주기를 확인해 주세요."
+                }
+
+                require(!repeatUntil.isNullOrBlank()) {
+                    "반복 종료일을 선택해 주세요."
+                }
+
+                // 요청 파라미터를 안전하게 URL에 추가한다.
+                Uri.parse("/api/schedules/repeat")
+                    .buildUpon()
+                    .appendQueryParameter("repeatType", repeatType)
+                    .appendQueryParameter("repeatUntil", repeatUntil)
+                    .build()
+                    .toString()
+            }
+
+            else -> "/api/schedules"
+        }
+
+        // 데이터 변경 요청이므로 현재 세션의 CSRF 토큰을 전달한다.
         ApiClient.request(
             method = if (id == null) "POST" else "PUT",
-            path = if (id == null) "/api/schedules" else "/api/schedules/$id",
+            path = path,
             body = body.toString(),
             contentType = "application/json; charset=UTF-8",
             csrf = AuthApi.fetchCsrfToken()
