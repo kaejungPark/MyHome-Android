@@ -22,6 +22,10 @@ import java.util.Locale
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 
 // 기존 대시보드·생활비 화면과 같은 계열의 색상을 사용한다.
 private val ScheduleNavy = Color(0xFF172B55)
@@ -104,15 +108,17 @@ fun ScheduleRoute(
         mutableStateOf(ScheduleStatusFilter.ALL)
     }
 
-    // 제목 검색어를 보관한다. 검색어가 있으면 선택한 달 전체에서 찾는다.
+    // 검색 팝업에서 조회를 눌러 확정한 제목 조건이다.
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    // ALL은 모든 유형이며 나머지는 서버의 일정 유형 코드다.
+    // 검색 팝업에서 확정한 유형이다. ALL이면 모든 유형을 조회한다.
     var typeFilter by rememberSaveable { mutableStateOf("ALL") }
 
-    // 검색 조건 영역의 표시 여부와 유형 선택 메뉴를 관리한다.
-    var showSearch by rememberSaveable { mutableStateOf(false) }
-    var typeMenuExpanded by remember { mutableStateOf(false) }
+    // false이면 선택한 날짜, true이면 선택한 달 전체를 조회한다.
+    // 화면 회전이나 수정 화면을 다녀와도 조회 범위를 유지한다.
+    var showMonthly by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     // 같은 월에서도 서버 데이터를 다시 조회하기 위한 값이다.
     var reloadCount by remember { mutableStateOf(0) }
@@ -246,7 +252,8 @@ fun ScheduleRoute(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 홈 이동, 화면 제목, 새로고침을 한 줄에 배치한다.
+            // 기존 화면처럼 우측 끝에 검색 버튼을 배치한다.
+            // 새로고침은 현재 날짜와 검색 조건을 유지한 채 서버 데이터를 다시 가져온다.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -269,13 +276,28 @@ fun ScheduleRoute(
                 TextButton(
                     enabled = savingId == null && (result != null || error != null),
                     onClick = {
-                        // 변경 결과가 불확실한 경우에도 최신 서버 상태를 다시 확인한다.
                         toggleError = null
                         reloadCount++
                     }
                 ) {
                     Text("새로고침")
                 }
+
+                ScheduleSearchButton(
+                    appliedTitle = searchQuery,
+                    appliedType = typeFilter,
+                    month = selectedDate.take(7),
+                    enabled = savingId == null,
+                    onSearch = { title, type ->
+                        // 조회 또는 초기화를 눌렀을 때만 목록 조건을 변경한다.
+                        searchQuery = title.trim()
+                        typeFilter = type
+
+                        // 새로운 검색 결과는 첫 페이지부터 표시한다.
+                        page = 1
+                        toggleError = null
+                    }
+                )
             }
 
             // 날짜 선택 버튼과 하루 이동 버튼을 위아래로 배치한다.
@@ -356,96 +378,6 @@ fun ScheduleRoute(
                 }
             }
 
-            // 검색 조건은 필요할 때 펼쳐서 목록 공간을 확보한다.
-            TextButton(
-                enabled = savingId == null,
-                onClick = { showSearch = !showSearch }
-            ) {
-                Text(
-                    when {
-                        showSearch -> "검색 조건 접기"
-                        searchQuery.isNotBlank() || typeFilter != "ALL" ->
-                            "검색 조건 보기 · 적용 중"
-                        else -> "제목 검색 · 유형 선택"
-                    }
-                )
-            }
-
-            if (showSearch) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        // 검색 조건이 바뀌면 첫 페이지부터 표시한다.
-                        searchQuery = it
-                        page = 1
-                    },
-                    label = { Text("선택한 달의 일정 제목 검색") },
-                    supportingText = {
-                        Text("검색어 입력 시 ${selectedDate.take(7)} 전체에서 찾습니다.")
-                    },
-                    singleLine = true,
-                    enabled = savingId == null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        OutlinedButton(
-                            enabled = savingId == null,
-                            onClick = { typeMenuExpanded = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                "유형: " + when (typeFilter) {
-                                    "GENERAL" -> "일반"
-                                    "PAYMENT" -> "납부"
-                                    "RENEWAL" -> "갱신"
-                                    else -> "전체"
-                                }
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = typeMenuExpanded,
-                            onDismissRequest = { typeMenuExpanded = false }
-                        ) {
-                            listOf(
-                                "ALL" to "전체",
-                                "GENERAL" to "일반",
-                                "PAYMENT" to "납부",
-                                "RENEWAL" to "갱신"
-                            ).forEach { (code, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    enabled = savingId == null,
-                                    onClick = {
-                                        typeFilter = code
-                                        page = 1
-                                        typeMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    TextButton(
-                        enabled = savingId == null,
-                        onClick = {
-                            // 검색어와 유형을 초기화한다. 완료 여부 선택은 유지한다.
-                            searchQuery = ""
-                            typeFilter = "ALL"
-                            page = 1
-                        }
-                    ) {
-                        Text("초기화")
-                    }
-                }
-            }
-
             // 선택한 날짜의 일정을 전체·미완료·완료로 나눠 표시한다.
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -470,19 +402,45 @@ fun ScheduleRoute(
                 }
             }
 
-            // 목록에서 선택한 날짜를 새 일정의 기본 날짜로 전달한다.
-            Button(
-                // 완료 상태 저장이 끝난 뒤에만 입력 화면을 열 수 있다.
-                enabled = savingId == null,
-                onClick = {
-                    formArgs = Bundle().apply {
-                        putString("startDate", selectedDate)
-                        putString("dueDate", selectedDate)
-                    }
-                },
-                modifier = Modifier.align(Alignment.End)
+            // 조회 범위 전환과 일정 추가 버튼을 한 줄에 배치한다.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("+ 일정 추가")
+                // 제목 검색 중에는 이미 월 전체를 검색하므로 범위 변경을 막는다.
+                OutlinedButton(
+                    enabled = savingId == null && searchQuery.isBlank(),
+                    onClick = {
+                        // 일별 조회와 월별 조회를 전환한다.
+                        showMonthly = !showMonthly
+
+                        // 조회 범위가 바뀌면 첫 페이지부터 표시한다.
+                        page = 1
+                        toggleError = null
+                    }
+                ) {
+                    Text(
+                        when {
+                            searchQuery.isNotBlank() -> "월 전체 검색 중"
+                            showMonthly -> "선택한 날 보기"
+                            else -> "월 전체 보기"
+                        }
+                    )
+                }
+
+                // 현재 선택한 날짜를 새 일정의 기본 날짜로 전달한다.
+                Button(
+                    enabled = savingId == null,
+                    onClick = {
+                        formArgs = Bundle().apply {
+                            putString("startDate", selectedDate)
+                            putString("dueDate", selectedDate)
+                        }
+                    }
+                ) {
+                    Text("+ 일정 추가")
+                }
             }
 
             // 요청 진행 상황과 완료 변경 오류를 목록 위에 표시한다.
@@ -517,19 +475,13 @@ fun ScheduleRoute(
                 }
 
                 else -> {
-                    // 시작일과 마감일을 포함해 선택한 날짜에 해당하는 일정을 먼저 추린다.
-                    val dailyItems = data.filter { item ->
-                        item.startDate <= selectedDate &&
-                                selectedDate <= item.dueDate
-                    }
-
                     // 공백만 입력했다면 검색하지 않은 상태로 처리한다.
                     val keyword = searchQuery.trim()
                     val searching = keyword.isNotEmpty()
 
-                    // 검색어가 있으면 선택한 달 전체에서 찾는다.
-                    // 검색어가 없으면 기존처럼 선택한 날짜에 해당하는 일정만 표시한다.
-                    val dateItems = if (searching) {
+                    // 월 전체 보기를 선택하거나 제목을 검색하면 해당 월 전체를 사용한다.
+                    // 그 외에는 선택한 날짜와 기간이 겹치는 일정만 표시한다.
+                    val dateItems = if (showMonthly || searching) {
                         data
                     } else {
                         data.filter { item ->
@@ -555,27 +507,38 @@ fun ScheduleRoute(
                         matchesTitle && matchesType && matchesStatus
                     }
 
-                    // 검색 중에는 월 전체 결과라는 점을 표시해 일별 조회와 구분한다.
+                    // 현재 조회 범위에 맞는 안내 문구를 생성한다.
+                    val rangeLabel = when {
+                        searching -> "$month 검색 결과"
+                        showMonthly -> "$month 월 전체"
+                        else -> "선택한 날짜"
+                    }
+
+                    // 검색·유형·완료 여부를 모두 반영한 건수를 표시한다.
                     Text(
-                        text = if (searching) {
-                            "${selectedDate.take(7)} 검색 결과 · " +
-                                    "${statusFilter.label} ${filteredItems.size}건"
-                        } else {
-                            "선택한 날짜 · ${statusFilter.label} ${filteredItems.size}건"
-                        },
+                        text = "$rangeLabel · ${statusFilter.label} ${filteredItems.size}건",
                         color = ScheduleNavy
                     )
 
                     if (filteredItems.isEmpty()) {
-                        // 검색이나 유형 조건 때문에 비어 있는 경우를 별도로 안내한다.
+                        // 조회 범위에 따라 빈 목록 안내 문구를 구분한다.
+                        val targetLabel = if (showMonthly) "선택한 달" else "선택한 날짜"
+
                         val emptyMessage = when {
-                            searching -> "검색 조건에 맞는 일정이 없습니다."
-                            typeFilter != "ALL" -> "선택한 날짜에 조건에 맞는 일정이 없습니다."
+                            searching ->
+                                "검색 조건에 맞는 일정이 없습니다."
+
+                            typeFilter != "ALL" ->
+                                "${targetLabel}에 조건에 맞는 일정이 없습니다."
+
                             statusFilter == ScheduleStatusFilter.INCOMPLETE ->
-                                "선택한 날짜에 미완료 일정이 없습니다."
+                                "${targetLabel}에 미완료 일정이 없습니다."
+
                             statusFilter == ScheduleStatusFilter.COMPLETED ->
-                                "선택한 날짜에 완료한 일정이 없습니다."
-                            else -> "선택한 날짜에 등록된 일정이 없습니다."
+                                "${targetLabel}에 완료한 일정이 없습니다."
+
+                            else ->
+                                "${targetLabel}에 등록된 일정이 없습니다."
                         }
 
                         Text(emptyMessage)
@@ -590,8 +553,8 @@ fun ScheduleRoute(
                             .drop((currentPage - 1) * SCHEDULE_PAGE_SIZE)
                             .take(SCHEDULE_PAGE_SIZE)
 
-                        // 검색 조건이 바뀌면 첫 항목부터 보이도록 스크롤 상태를 새로 만든다.
-                        key(selectedDate, statusFilter, typeFilter, keyword, currentPage) {
+                        // 조회 범위나 검색 조건이 변경되면 목록의 처음부터 표시한다.
+                        key(selectedDate, showMonthly, statusFilter, typeFilter, keyword, currentPage) {
                             LazyColumn(
                                 modifier = Modifier
                                     .weight(1f)
@@ -776,5 +739,175 @@ private fun ScheduleItemCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * 장보기·생활비와 같은 방식으로 돋보기 버튼과 검색 팝업을 표시한다.
+ * 입력 중인 조건과 목록에 적용된 조건을 분리한다.
+ * 조회하면 적용하고, 취소하면 유지하며, 초기화하면 제목·유형 조건을 해제한다.
+ */
+@Composable
+private fun ScheduleSearchButton(
+    appliedTitle: String,
+    appliedType: String,
+    month: String,
+    enabled: Boolean,
+    onSearch: (String, String) -> Unit
+) {
+    // 팝업 표시 여부와 편집 중인 입력값은 화면 회전 후에도 유지한다.
+    var open by rememberSaveable { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf("ALL") }
+
+    // 유형 메뉴는 팝업 안에서만 사용한다.
+    var typeExpanded by remember { mutableStateOf(false) }
+
+    // 실제 적용된 조건이 있으면 돋보기 옆에 점을 표시한다.
+    val hasFilter = appliedTitle.isNotBlank() || appliedType != "ALL"
+
+    IconButton(
+        enabled = enabled,
+        onClick = {
+            // 취소한 편집값 대신 현재 목록에 적용된 조건으로 다시 연다.
+            title = appliedTitle
+            type = appliedType
+            typeExpanded = false
+            open = true
+        }
+    ) {
+        BadgedBox(
+            badge = {
+                if (hasFilter) {
+                    Badge()
+                }
+            }
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = if (hasFilter) {
+                    "검색 조건 적용 중, 일정 검색 열기"
+                } else {
+                    "일정 검색"
+                }
+            )
+        }
+    }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = {
+                // 뒤로 가기나 팝업 바깥 터치도 취소와 동일하게 처리한다.
+                typeExpanded = false
+                open = false
+            },
+            title = {
+                Text("일정 검색")
+            },
+            text = {
+                // 작은 화면이나 키보드가 열린 상태에서도 조건을 확인할 수 있다.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = {
+                            // 입력 중에는 목록의 검색 조건을 변경하지 않는다.
+                            title = it
+                        },
+                        label = { Text("일정 제목") },
+                        singleLine = true,
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // 제목 검색 시 적용되는 조회 범위를 안내한다.
+                    Text(
+                        text = "제목 입력 시 $month 전체에서 검색합니다. " +
+                                "제목이 없으면 현재 조회 범위를 유지합니다.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Box {
+                        OutlinedButton(
+                            enabled = enabled,
+                            onClick = { typeExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when (type) {
+                                    "GENERAL" -> "일반"
+                                    "PAYMENT" -> "납부"
+                                    "RENEWAL" -> "갱신"
+                                    else -> "전체 유형"
+                                }
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = typeExpanded,
+                            onDismissRequest = { typeExpanded = false }
+                        ) {
+                            listOf(
+                                "ALL" to "전체 유형",
+                                "GENERAL" to "일반",
+                                "PAYMENT" to "납부",
+                                "RENEWAL" to "갱신"
+                            ).forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    enabled = enabled,
+                                    onClick = {
+                                        // 유형도 조회를 누르기 전까지 편집값에만 반영한다.
+                                        type = code
+                                        typeExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    TextButton(
+                        enabled = enabled,
+                        onClick = {
+                            // 기존 화면처럼 초기화는 즉시 적용하고 팝업을 닫는다.
+                            // 선택한 날짜와 완료 여부 필터는 유지한다.
+                            typeExpanded = false
+                            open = false
+                            onSearch("", "ALL")
+                        }
+                    ) {
+                        Text("검색 조건 초기화")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled,
+                    onClick = {
+                        // 편집값을 확정한 뒤 검색 팝업을 닫는다.
+                        typeExpanded = false
+                        open = false
+                        onSearch(title.trim(), type)
+                    }
+                ) {
+                    Text("조회")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        // 편집 중인 조건은 적용하지 않고 기존 검색 결과를 유지한다.
+                        typeExpanded = false
+                        open = false
+                    }
+                ) {
+                    Text("취소")
+                }
+            }
+        )
     }
 }
