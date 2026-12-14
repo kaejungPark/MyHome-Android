@@ -85,6 +85,34 @@ private fun moveScheduleDate(date: String, days: Int): String {
 }
 
 /**
+ * 선택한 날짜를 기준으로 이전 달 또는 다음 달로 이동한다.
+ * 이동한 달에 같은 일자가 없으면 해당 월의 마지막 날로 조정한다.
+ */
+private fun moveScheduleMonth(date: String, amount: Int): String {
+    // 날짜 문자열을 연·월·일로 분리한다.
+    val parts = date.split("-").map { it.toInt() }
+
+    val calendar = Calendar.getInstance().apply {
+        clear()
+
+        // Calendar의 월은 0부터 시작하므로 1을 뺀다.
+        set(parts[0], parts[1] - 1, parts[2])
+
+        // 월 단위로 이동하며 연도 변경과 월말을 함께 처리한다.
+        add(Calendar.MONTH, amount)
+    }
+
+    // 기존 일정 조회에서 사용하는 날짜 형식으로 반환한다.
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH)
+    )
+}
+
+/**
  * 선택한 날짜와 기간이 겹치는 일정을 조회 화면에 표시한다.
  * 월 전체 데이터를 받은 뒤 날짜별로 추리고, 한 페이지에 최대 5개를 표시한다.
  */
@@ -223,6 +251,10 @@ fun ScheduleRoute(
 
     val month = selectedDate.take(7)
 
+    // 월 전체 보기 또는 제목 검색 중에는 월 단위 이동을 사용한다.
+    // 일반 조회에서는 기존처럼 하루씩 이동한다.
+    val monthlyMode = showMonthly || searchQuery.isNotBlank()
+
     // 목록을 표시하는 동안 같은 월의 날짜만 바꾸면 조회 결과를 재사용한다.
     // 월이나 reloadCount가 바뀌면 결과·오류 상태를 초기화하고 다시 조회한다.
     // 입력 화면을 다녀온 경우에도 이 영역이 다시 구성되어 조회가 실행된다.
@@ -336,24 +368,36 @@ fun ScheduleRoute(
                     Text("$selectedDate · 날짜 선택")
                 }
 
-                // 달력을 열지 않고 하루씩 이동하거나 오늘 날짜로 돌아온다.
+                // 조회 범위에 따라 날짜 또는 월 단위 이동 버튼을 표시한다.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 이전 날 또는 이전 달로 이동한다.
                     TextButton(
-                        // 완료 상태를 저장하는 동안 날짜 이동을 막는다.
-                        enabled = savingId == null,
+                        enabled = savingId == null &&
+                                if (monthlyMode) {
+                                    month > "0001-01"
+                                } else {
+                                    selectedDate > "0001-01-01"
+                                },
                         onClick = {
-                            selectedDate = moveScheduleDate(selectedDate, -1)
+                            selectedDate = if (monthlyMode) {
+                                moveScheduleMonth(selectedDate, -1)
+                            } else {
+                                moveScheduleDate(selectedDate, -1)
+                            }
+
+                            // 조회 범위가 변경되면 첫 페이지에서 시작한다.
                             page = 1
                             toggleError = null
                         }
                     ) {
-                        Text("‹ 이전 날")
+                        Text(if (monthlyMode) "‹ 이전 달" else "‹ 이전 날")
                     }
 
+                    // 현재 조회 방식을 유지하면서 오늘 또는 이번 달로 돌아간다.
                     TextButton(
                         enabled = savingId == null,
                         onClick = {
@@ -362,18 +406,30 @@ fun ScheduleRoute(
                             toggleError = null
                         }
                     ) {
-                        Text("오늘")
+                        Text(if (monthlyMode) "이번 달" else "오늘")
                     }
 
+                    // 다음 날 또는 다음 달로 이동한다.
                     TextButton(
-                        enabled = savingId == null,
+                        enabled = savingId == null &&
+                                if (monthlyMode) {
+                                    month < "9998-12"
+                                } else {
+                                    selectedDate < "9998-12-31"
+                                },
                         onClick = {
-                            selectedDate = moveScheduleDate(selectedDate, 1)
+                            selectedDate = if (monthlyMode) {
+                                moveScheduleMonth(selectedDate, 1)
+                            } else {
+                                moveScheduleDate(selectedDate, 1)
+                            }
+
+                            // 검색어와 유형, 완료 여부 필터는 유지한다.
                             page = 1
                             toggleError = null
                         }
                     ) {
-                        Text("다음 날 ›")
+                        Text(if (monthlyMode) "다음 달 ›" else "다음 날 ›")
                     }
                 }
             }
@@ -481,7 +537,7 @@ fun ScheduleRoute(
 
                     // 월 전체 보기를 선택하거나 제목을 검색하면 해당 월 전체를 사용한다.
                     // 그 외에는 선택한 날짜와 기간이 겹치는 일정만 표시한다.
-                    val dateItems = if (showMonthly || searching) {
+                    val dateItems = if (monthlyMode) {
                         data
                     } else {
                         data.filter { item ->
