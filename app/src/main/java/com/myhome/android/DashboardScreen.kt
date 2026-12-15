@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.Menu
 
 // 대시보드에서 사용할 배경색과 강조색이다.
 private val DashboardBackground = Color(0xFFF3F5FA)
@@ -48,6 +49,7 @@ fun DashboardScreen(
     onLogoutSuccess: () -> Unit,
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
+    onOpenBudget: () -> Unit,
     onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -211,6 +213,7 @@ fun DashboardScreen(
                 DashboardSummary(
                     onOpenShopping = onOpenShopping,
                     onOpenExpense = onOpenExpense,
+                    onOpenBudget = onOpenBudget,
                     onOpenSchedule = onOpenSchedule
                 )
             } else {
@@ -244,10 +247,11 @@ fun DashboardScreen(
 
         // 로그인 후에는 화면 아래에 주요 메뉴를 표시한다.
         if (isLoggedIn) {
-            // 하단 일정 메뉴는 특정 날짜를 지정하지 않고 오늘 날짜로 연다.
+            // 하단 메뉴와 전체 메뉴에서 각 관리 화면으로 이동한다.
             DashboardBottomMenu(
                 onOpenShopping = { onOpenShopping(false) },
                 onOpenExpense = onOpenExpense,
+                onOpenBudget = onOpenBudget,
                 onOpenSchedule = { onOpenSchedule(null) }
             )
         }
@@ -262,6 +266,7 @@ fun DashboardScreen(
 private fun DashboardSummary(
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
+    onOpenBudget: () -> Unit,
     onOpenSchedule: (String?) -> Unit
 ) {
     // null은 아직 조회하지 않은 상태이며, 0은 실제 조회 결과다.
@@ -307,6 +312,11 @@ private fun DashboardSummary(
     // 실제 이번 달 합계를 표시하고 생활비 화면으로 이동한다.
     ExpenseSummaryCard(
         onOpenExpense = onOpenExpense
+    )
+
+    // 이번 달 생활비 아래에 예산과 잔여 금액을 표시한다.
+    BudgetSummaryCard(
+        onOpenBudget = onOpenBudget
     )
 
     Column(
@@ -461,15 +471,23 @@ private fun DashboardPendingCard(
 }
 
 /**
- * 대시보드 아래에 고정되는 메뉴다.
- * 홈은 현재 위치이고, 생활비·장보기·일정은 각 조회 화면으로 이동한다.
+ * 대시보드 하단에 주요 메뉴를 고정해서 표시한다.
+ * 자주 사용하는 기능은 하단에서 바로 접근하고,
+ * 전체 메뉴에서는 구현된 모든 관리 화면을 확인할 수 있다.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DashboardBottomMenu(
     onOpenShopping: () -> Unit,
     onOpenExpense: () -> Unit,
+    onOpenBudget: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
+    // 전체 메뉴의 표시 상태를 관리한다.
+    var showAllMenu by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     Surface(
         color = Color.White,
         shadowElevation = 3.dp
@@ -480,7 +498,8 @@ private fun DashboardBottomMenu(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 현재 화면인 홈을 강조한다.
+
+            // 현재 위치인 홈 메뉴를 강조한다.
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center
@@ -492,7 +511,7 @@ private fun DashboardBottomMenu(
                     Text(
                         text = "홈",
                         modifier = Modifier.padding(
-                            horizontal = 20.dp,
+                            horizontal = 16.dp,
                             vertical = 12.dp
                         ),
                         color = DashboardNavy,
@@ -501,37 +520,150 @@ private fun DashboardBottomMenu(
                 }
             }
 
-            // 아직 구현하지 않은 메뉴는 비활성 상태로 표시한다.
-            // 생활비 화면을 열 수 있도록 메뉴를 활성화한다.
+            // 월별 생활비 관리 화면으로 이동한다.
             TextButton(
                 onClick = onOpenExpense,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp)
             ) {
-                Text(
-                    text = "생활비",
-                    color = DashboardNavy
-                )
+                Text("생활비", color = DashboardNavy)
             }
 
-            // 장보기 메뉴는 살 물품 탭으로 이동한다.
+            // 장보기의 살 물품 탭으로 이동한다.
             TextButton(
                 onClick = onOpenShopping,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp)
             ) {
+                Text("장보기", color = DashboardNavy)
+            }
+
+            // 오늘 날짜의 일정 관리 화면으로 이동한다.
+            TextButton(
+                onClick = onOpenSchedule,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text("일정", color = DashboardNavy)
+            }
+
+            // 전체 메뉴를 누르면 화면 아래에서 메뉴를 표시한다.
+            TextButton(
+                onClick = { showAllMenu = true },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = null,
+                    tint = DashboardNavy,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Spacer(modifier = Modifier.width(3.dp))
+
                 Text(
-                    text = "장보기",
+                    text = "전체",
                     color = DashboardNavy
                 )
             }
+        }
+    }
 
-            // 일정 메뉴를 누르면 날짜별 일정 조회 화면으로 이동한다.
-            TextButton(
-                onClick = onOpenSchedule,
-                modifier = Modifier.weight(1f)
+    // 전체 메뉴가 열린 경우에만 하단 팝업을 구성한다.
+    if (showAllMenu) {
+
+        ModalBottomSheet(
+            onDismissRequest = {
+                // 바깥 영역 터치나 뒤로 가기로 메뉴를 닫는다.
+                showAllMenu = false
+            },
+            containerColor = Color.White,
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+
+                // 전체 메뉴 제목과 닫기 버튼을 배치한다.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "전체 메뉴",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DashboardNavy
+                    )
+
+                    TextButton(
+                        onClick = { showAllMenu = false }
+                    ) {
+                        Text("닫기")
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 생활비와 예산 관련 메뉴를 함께 표시한다.
                 Text(
-                    text = "일정",
-                    color = DashboardNavy
+                    text = "지출 관리",
+                    color = DashboardSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                DashboardMenuItem(
+                    title = "생활비",
+                    description = "월별 지출 내역 관리",
+                    onClick = {
+                        showAllMenu = false
+                        onOpenExpense()
+                    }
+                )
+
+                DashboardMenuItem(
+                    title = "월별 예산",
+                    description = "예산 설정 및 사용 현황 확인",
+                    onClick = {
+                        showAllMenu = false
+                        onOpenBudget()
+                    }
+                )
+
+                // 일상생활과 관련된 메뉴를 표시한다.
+                Text(
+                    text = "생활 관리",
+                    color = DashboardSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                DashboardMenuItem(
+                    title = "장보기",
+                    description = "살 물품 및 구매 내역 관리",
+                    onClick = {
+                        showAllMenu = false
+                        onOpenShopping()
+                    }
+                )
+
+                DashboardMenuItem(
+                    title = "일정",
+                    description = "생활 일정 및 반복 일정 관리",
+                    onClick = {
+                        showAllMenu = false
+                        onOpenSchedule()
+                    }
                 )
             }
         }
@@ -553,7 +685,60 @@ fun DashboardPreview() {
             onLogoutSuccess = {},
             onOpenShopping = {},
             onOpenExpense = {},
+            onOpenBudget = {},
             onOpenSchedule = {}
         )
+    }
+}
+
+/**
+ * 전체 메뉴에서 공통으로 사용하는 메뉴 항목이다.
+ * 메뉴명과 설명을 표시하고 카드 전체를 터치할 수 있도록 구성한다.
+ */
+@Composable
+private fun DashboardMenuItem(
+    title: String,
+    description: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = DashboardBackground,
+        contentColor = DashboardNavy
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            // 메뉴 제목과 기능 설명을 위아래로 배치한다.
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = description,
+                    fontSize = 13.sp,
+                    color = DashboardSecondary
+                )
+            }
+
+            // 다른 화면으로 이동할 수 있는 항목임을 표시한다.
+            Text(
+                text = "›",
+                fontSize = 24.sp,
+                color = DashboardSecondary
+            )
+        }
     }
 }

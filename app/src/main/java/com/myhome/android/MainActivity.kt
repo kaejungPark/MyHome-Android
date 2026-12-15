@@ -195,9 +195,19 @@ class MainActivity : ComponentActivity() {
                             session.isLoggedIn &&
                             currentScreen == "schedule"
 
-                // 서비스 화면에서 휴대폰 뒤로 가기를 누르면 대시보드로 돌아간다.
+                // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
+                val budgetVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            currentScreen == "budget"
+
+                // 각 관리 화면에서 휴대폰 뒤로 가기를 누르면 홈으로 돌아간다.
                 BackHandler(
-                    enabled = shoppingVisible || expenseVisible || scheduleVisible
+                    enabled = shoppingVisible ||
+                            expenseVisible ||
+                            scheduleVisible ||
+                            budgetVisible
                 ) {
                     currentScreen = "home"
                 }
@@ -280,6 +290,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        budgetVisible -> {
+                            // 월별 예산 화면을 표시하고 홈 이동 동작을 전달한다.
+                            BudgetRoute(
+                                onBack = {
+                                    currentScreen = "home"
+                                },
+                                modifier = screenModifier
+                            )
+                        }
+
                         expenseVisible -> {
                             // 생활비 화면을 열고 홈으로 돌아가는 동작을 전달한다.
                             ExpenseRoute(
@@ -337,6 +357,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenExpense = {
                                     // 생활비 메뉴 또는 합계 카드를 누르면 월별 지출 화면을 연다.
                                     currentScreen = "expense"
+                                },
+                                onOpenBudget = {
+                                    // 대시보드의 이번 달 예산 카드를 누르면 관리 화면을 연다.
+                                    currentScreen = "budget"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
