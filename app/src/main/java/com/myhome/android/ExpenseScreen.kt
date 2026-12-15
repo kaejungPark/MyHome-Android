@@ -45,11 +45,8 @@ fun currentExpenseMonth(): String {
     )
 }
 
-/**
- * 선택한 월에서 이전 달 또는 다음 달을 계산한다.
- * 월을 계산하기 전에 날짜를 1일로 맞춰 월말 날짜의 영향을 피한다.
- */
-private fun moveExpenseMonth(month: String, amount: Int): String {
+// 생활비와 월별 예산 화면에서 공통으로 사용하는 월 이동 함수다.
+internal fun moveExpenseMonth(month: String, amount: Int): String {
     val calendar = Calendar.getInstance().apply {
         clear()
         set(
@@ -68,11 +65,8 @@ private fun moveExpenseMonth(month: String, amount: Int): String {
     )
 }
 
-/**
- * 원 단위 금액을 천 단위 쉼표와 함께 표시한다.
- * 소수 금액이 있으면 저장된 소수 자릿수도 표시한다.
- */
-private fun expenseAmountText(amount: BigDecimal): String {
+// 생활비와 예산 금액을 동일한 원화 형식으로 표시한다.
+internal fun expenseAmountText(amount: BigDecimal): String {
     val formatter = NumberFormat.getNumberInstance(Locale.KOREA).apply {
         maximumFractionDigits = amount.scale().coerceAtLeast(0)
     }
