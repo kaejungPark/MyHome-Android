@@ -50,6 +50,7 @@ fun DashboardScreen(
     onOpenShopping: (Boolean) -> Unit,
     onOpenExpense: () -> Unit,
     onOpenBudget: () -> Unit,
+    onOpenIngredient: () -> Unit,
     onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -252,6 +253,7 @@ fun DashboardScreen(
                 onOpenShopping = { onOpenShopping(false) },
                 onOpenExpense = onOpenExpense,
                 onOpenBudget = onOpenBudget,
+                onOpenIngredient = onOpenIngredient,
                 onOpenSchedule = { onOpenSchedule(null) }
             )
         }
@@ -481,6 +483,7 @@ private fun DashboardBottomMenu(
     onOpenShopping: () -> Unit,
     onOpenExpense: () -> Unit,
     onOpenBudget: () -> Unit,
+    onOpenIngredient: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
     // 전체 메뉴의 표시 상태를 관리한다.
@@ -658,6 +661,16 @@ private fun DashboardBottomMenu(
                 )
 
                 DashboardMenuItem(
+                    title = "식재료 관리",
+                    description = "냉장·냉동·실온 보관 및 소비기한 관리",
+                    onClick = {
+                        // 전체 메뉴를 닫고 식재료 목록을 표시한다.
+                        showAllMenu = false
+                        onOpenIngredient()
+                    }
+                )
+
+                DashboardMenuItem(
                     title = "일정",
                     description = "생활 일정 및 반복 일정 관리",
                     onClick = {
@@ -686,6 +699,7 @@ fun DashboardPreview() {
             onOpenShopping = {},
             onOpenExpense = {},
             onOpenBudget = {},
+            onOpenIngredient = {},
             onOpenSchedule = {}
         )
     }
