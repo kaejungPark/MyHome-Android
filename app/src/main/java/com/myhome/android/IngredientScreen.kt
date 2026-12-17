@@ -232,6 +232,55 @@ fun IngredientRoute(
                 )
             }
 
+            // 검색 팝업을 열지 않고 식재료 상태별로 빠르게 조회한다.
+// 기존 검색 조건의 상태값을 공유해 팝업과 선택 상태를 일치시킨다.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 전체를 선택하면 상태 조건만 해제하고
+                // 기존 식재료명과 보관 장소 검색 조건은 유지한다.
+                FilterChip(
+                    selected = status.isEmpty(),
+                    enabled = !loading,
+                    onClick = {
+                        if (status.isNotEmpty()) {
+                            status = ""
+                            page = 1
+                        }
+                    },
+                    label = {
+                        Text("전체")
+                    }
+                )
+
+                // 기존에 선언한 식재료 상태 코드를 재사용한다.
+                // STORED는 보관 중, CONSUMED는 소비 완료, DISPOSED는 폐기다.
+                ingredientStatuses.forEach { (code, label) ->
+                    FilterChip(
+                        selected = status == code,
+
+                        // 서버 조회 중에는 중복 요청을 방지한다.
+                        enabled = !loading,
+
+                        onClick = {
+                            // 현재 선택한 상태와 다른 경우에만 다시 조회한다.
+                            if (status != code) {
+                                status = code
+
+                                // 상태 변경 후에는 첫 페이지부터 표시한다.
+                                page = 1
+                            }
+                        },
+
+                        label = {
+                            Text(label)
+                        }
+                    )
+                }
+            }
+
             // 전체 건수와 신규 등록 버튼을 한 줄에 표시한다.
             Row(
                 modifier = Modifier.fillMaxWidth(),
