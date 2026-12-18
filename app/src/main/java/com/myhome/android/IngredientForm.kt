@@ -446,7 +446,7 @@ fun IngredientForm(
  * 날짜를 선택하지 않은 상태와 선택한 상태를 구분한다.
  */
 @Composable
-private fun IngredientDateField(
+internal fun IngredientDateField(
     label: String,
     value: String,
     enabled: Boolean,
