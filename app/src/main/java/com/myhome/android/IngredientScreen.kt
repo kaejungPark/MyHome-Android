@@ -42,10 +42,11 @@ internal val ingredientStatuses = linkedMapOf(
 )
 
 /**
- * 기기의 오늘 날짜와 소비기한 사이의 날짜 차이를 계산한다.
+ * 기기의 오늘 날짜와 지정한 날짜 사이의 남은 일수를 계산한다.
+ * 식재료 소비기한과 물품 보증 종료일 계산에 공통으로 사용한다.
  * 날짜만 비교하기 위해 동일한 UTC 자정으로 변환한다.
  */
-private fun remainingIngredientDays(date: String): Long? {
+internal fun remainingDaysUntil(date: String): Long? {
     val parts = date.split("-").mapNotNull { it.toIntOrNull() }
 
     if (parts.size != 3) return null
@@ -426,7 +427,7 @@ private fun IngredientItemCard(
 ) {
     // 보관 중인 식재료에만 소비기한 안내를 표시한다.
     val days = if (item.status == "STORED") {
-        item.expirationDate?.let { remainingIngredientDays(it) }
+        item.expirationDate?.let { remainingDaysUntil(it) }
     } else {
         null
     }

@@ -374,8 +374,48 @@ private fun HomeItemCard(
                 Text("구매일  ${item.purchaseDate}", fontSize = 13.sp)
             }
 
+            // 보증 종료일이 등록된 물품만 남은 보증기간을 표시한다.
             if (item.warrantyEndDate.isNotBlank()) {
-                Text("보증 종료일  ${item.warrantyEndDate}", fontSize = 13.sp)
+
+                // 처분한 물품은 남은 보증기간을 계산하지 않는다.
+                val remainingDays = if (item.status != "DISPOSED") {
+                    remainingDaysUntil(item.warrantyEndDate)
+                } else {
+                    null
+                }
+
+                // 남은 일수에 따라 보증 상태 안내 문구를 구성한다.
+                val warrantyText = when {
+                    remainingDays == null -> ""
+                    remainingDays < 0 -> " (보증 만료)"
+                    remainingDays == 0L -> " (오늘 만료)"
+                    else -> " (D-$remainingDays)"
+                }
+
+                // 보증 만료 여부와 만료 임박 상태에 따라 색상을 구분한다.
+                val warrantyColor = when {
+                    remainingDays == null -> HomeItemNavy
+
+                    // 이미 보증기간이 지난 물품은 회색으로 표시한다.
+                    remainingDays < 0 -> Color(0xFF757575)
+
+                    // 오늘 보증이 종료되는 물품은 빨간색으로 강조한다.
+                    remainingDays == 0L -> Color(0xFFDC2626)
+
+                    // 보증 종료일까지 30일 이하로 남은 물품은 주황색으로 표시한다.
+                    remainingDays <= 30 -> Color(0xFFEA580C)
+
+                    // 보증기간이 충분히 남은 물품은 기본 색상을 사용한다.
+                    else -> HomeItemNavy
+                }
+
+                // 보증 종료일과 남은 기간을 한 줄에 표시한다.
+                Text(
+                    text = "보증 종료일  ${item.warrantyEndDate}$warrantyText",
+                    fontSize = 13.sp,
+                    color = warrantyColor,
+                    fontWeight = FontWeight.Medium
+                )
             }
 
             if (item.maintenanceCycle.isNotBlank()) {
