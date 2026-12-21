@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 
 /**
  * 물품 등록과 수정에 사용하는 공통 입력 화면이다.
@@ -201,6 +204,37 @@ fun HomeItemForm(
                 enabled = !saving,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // 구매 금액을 입력하면 천 단위 구분 기호를 적용해 미리 보여준다.
+            // 실제 입력값과 서버에 전달하는 금액은 변경하지 않는다.
+            val formattedPrice = remember(draft.purchasePrice) {
+
+                val price = draft.purchasePrice.trim()
+
+                // 기존 구매 금액의 입력 허용 범위에 맞는 경우에만 변환한다.
+                if (Regex("""[0-9]{1,16}(\.[0-9]{1,2})?""").matches(price)) {
+
+                    // 정수는 천 단위로 구분하고 소수점은 최대 두 자리까지 표시한다.
+                    DecimalFormat(
+                        "#,##0.##",
+                        DecimalFormatSymbols(Locale.KOREA)
+                    ).format(price.toBigDecimal())
+
+                } else {
+                    null
+                }
+            }
+
+            // 정상적으로 변환된 금액이 있을 때만 미리보기를 표시한다.
+            formattedPrice?.let { price ->
+                Text(
+                    text = "${price}원",
+                    color = Color(0xFF315AA6),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
 
             // 기존 식재료 화면의 날짜 선택 기능을 재사용한다.
             IngredientDateField(
