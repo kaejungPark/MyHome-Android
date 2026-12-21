@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import java.text.DecimalFormat
+import androidx.compose.foundation.horizontalScroll
 
 // 기존 대시보드와 동일한 색상을 사용한다.
 private val HomeItemNavy = Color(0xFF172B55)
@@ -186,6 +187,66 @@ fun HomeItemRoute(
                     )
                 }
 
+                // 검색창을 열지 않고 물품 상태별로 빠르게 조회한다.
+// 기존 검색 조건을 공유해 검색창과 선택 상태를 일치시킨다.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    // 전체를 선택하면 상태 조건만 초기화한다.
+                    // 기존 물품명과 분류 검색 조건은 유지한다.
+                    FilterChip(
+                        selected = filter.status.isEmpty(),
+                        enabled = !loading,
+                        onClick = {
+                            if (filter.status.isNotEmpty()) {
+
+                                // 기존 검색 조건에서 상태값만 제거한다.
+                                filter = filter.copy(status = "")
+
+                                // 변경된 검색 결과를 첫 페이지부터 조회한다.
+                                page = 1
+                            }
+                        },
+                        label = {
+                            Text("전체")
+                        }
+                    )
+
+                    // 기존에 선언한 물품 상태 코드와 한글 명칭을 재사용한다.
+                    // IN_USE는 사용 중, STORED는 보관 중, DISPOSED는 처분이다.
+                    homeItemStatuses.forEach { (code, label) ->
+
+                        FilterChip(
+                            // 현재 조회 중인 상태와 일치하는 버튼을 강조한다.
+                            selected = filter.status == code,
+
+                            // 서버 조회 중에는 중복 요청을 방지한다.
+                            enabled = !loading,
+
+                            onClick = {
+                                // 현재 선택한 상태와 다른 경우에만 다시 조회한다.
+                                if (filter.status != code) {
+
+                                    // 물품명과 분류는 유지하고 상태만 변경한다.
+                                    filter = filter.copy(status = code)
+
+                                    // 상태 변경 시 첫 페이지부터 표시한다.
+                                    page = 1
+                                }
+                            },
+
+                            label = {
+                                Text(label)
+                            }
+                        )
+                    }
+                }
+                
                 // 검색 결과 건수와 신규 등록 버튼을 표시한다.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
