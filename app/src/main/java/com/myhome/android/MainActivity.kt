@@ -209,6 +209,13 @@ class MainActivity : ComponentActivity() {
                             session.isLoggedIn &&
                             currentScreen == "homeItem"
 
+                // 로그인 상태를 확인한 사용자만 집안일·소모품 화면에 접근한다.
+                val householdTaskVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            currentScreen == "householdTask"
+
                 // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
                 val budgetVisible =
                     !session.checking &&
@@ -223,7 +230,8 @@ class MainActivity : ComponentActivity() {
                             scheduleVisible ||
                             budgetVisible ||
                             ingredientVisible ||
-                            homeItemVisible
+                            homeItemVisible ||
+                            householdTaskVisible
                 ) {
                     currentScreen = "home"
                 }
@@ -307,10 +315,20 @@ class MainActivity : ComponentActivity() {
                         }
 
                         homeItemVisible -> {
-
                             // 물품 관리 목록을 표시하고 홈으로 돌아가는 동작을 전달한다.
                             HomeItemRoute(
                                 onBack = {
+                                    currentScreen = "home"
+                                },
+                                modifier = screenModifier
+                            )
+                        }
+
+                        householdTaskVisible -> {
+                            // 집안일·소모품 관리 화면을 표시한다.
+                            HouseholdTaskRoute(
+                                onBack = {
+                                    // 목록 화면에서 홈을 누르면 대시보드로 돌아간다.
                                     currentScreen = "home"
                                 },
                                 modifier = screenModifier
@@ -406,6 +424,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenHomeItem = {
                                     // 전체 메뉴에서 물품 관리를 선택하면 목록 화면을 연다.
                                     currentScreen = "homeItem"
+                                },
+                                onOpenHouseholdTask = {
+                                    // 전체 메뉴에서 집안일·소모품 관리 화면으로 이동한다.
+                                    currentScreen = "householdTask"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
