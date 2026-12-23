@@ -20,6 +20,10 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
+import java.util.TimeZone
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 
 /**
  * 집안일·소모품 등록 및 수정 화면이다.
@@ -232,20 +236,40 @@ fun HouseholdTaskForm(
             )
 
             // 자주 사용하는 반복 주기를 빠르게 선택할 수 있도록 제공한다.
+            // 화면 너비를 초과하는 경우 좌우 스크롤을 지원한다.
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(7, 14, 30, 90).forEach { days ->
+
+                // 일상적인 집안일부터 장기간 사용하는 소모품까지 선택할 수 있다.
+                val cycleOptions = listOf(
+                    1, 7, 14, 30, 90, 180, 365
+                )
+
+                cycleOptions.forEach { days ->
 
                     FilterChip(
+                        // 직접 입력한 반복 주기와 동일한 버튼도 자동으로 강조한다.
                         selected = draft.cycleDays == days.toString(),
+
+                        // 저장 요청 중에는 반복 주기를 변경할 수 없도록 한다.
                         enabled = !saving,
+
                         onClick = {
+                            // 선택한 반복 주기를 입력란에 반영한다.
                             draft = draft.copy(
                                 cycleDays = days.toString()
                             )
                         },
-                        label = { Text("${days}일") }
+
+                        label = {
+                            Text(
+                                text = if (days == 1) "매일" else "${days}일"
+                            )
+                        }
                     )
                 }
             }
@@ -554,12 +578,6 @@ fun HouseholdCompleteForm(
                 color = Color.Gray
             )
 
-            // 완료일을 기준으로 서버에서 다음 예정일을 계산함을 안내한다.
-            Text(
-                text = "실제 완료일에 반복 주기를 더해 다음 예정일이 변경됩니다.",
-                fontSize = 14.sp
-            )
-
             IngredientDateField(
                 label = "완료일 *",
                 value = completedDate,
@@ -568,6 +586,53 @@ fun HouseholdCompleteForm(
                     completedDate = it
                 }
             )
+
+            // 완료일 또는 반복 주기가 변경되면 다음 예정일을 다시 계산한다.
+            val nextDueDate = remember(completedDate, item.cycleDays) {
+                calculateNextDueDate(
+                    completedDate = completedDate,
+                    cycleDays = item.cycleDays
+                )
+            }
+
+// 완료일이 정상적으로 입력된 경우 다음 예정일을 미리 표시한다.
+            nextDueDate?.let { date ->
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFFE5EDFF)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+
+                        // 다음 작업 또는 소모품 교체 예정일을 안내한다.
+                        Text(
+                            text = "다음 예정일",
+                            fontSize = 14.sp,
+                            color = Color(0xFF315AA6),
+                            fontWeight = FontWeight.Medium
+                        )
+
+                        // 계산된 예정일을 강조해 표시한다.
+                        Text(
+                            text = date,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF172B55)
+                        )
+
+                        // 예정일이 계산된 기준을 함께 표시한다.
+                        Text(
+                            text = "완료일로부터 ${item.cycleDays}일 후",
+                            fontSize = 13.sp,
+                            color = Color(0xFF315AA6)
+                        )
+                    }
+                }
+            }
 
             // 관리 항목의 기존 메모와 별도로 완료 당시의 내용을 기록한다.
             OutlinedTextField(
@@ -682,5 +747,59 @@ private fun validateHouseholdTask(
             "메모는 500자까지 입력할 수 있습니다."
 
         else -> null
+    }
+}
+
+/**
+ * 실제 완료일에 반복 주기를 더해 다음 예정일을 미리 계산한다.
+ * 백엔드의 completedDate.plusDays(cycleDays)와 동일한 기준을 사용한다.
+ * 실제 저장할 예정일은 서버에서 최종 계산한다.
+ */
+private fun calculateNextDueDate(
+    completedDate: String,
+    cycleDays: String
+): String? {
+
+    // 완료일이 선택되지 않았으면 미리보기를 표시하지 않는다.
+    if (completedDate.isBlank()) return null
+
+    // 반복 주기를 정수로 변환하고 유효한 값인지 검사한다.
+    val days = cycleDays.toIntOrNull() ?: return null
+
+    if (days < 1) return null
+
+    return try {
+
+        // 기기의 시간대와 일광 절약 시간제 영향을 제외한다.
+        val utc = TimeZone.getTimeZone("UTC")
+
+        // 서버와 동일한 날짜 형식을 사용한다.
+        val formatter = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.US
+        ).apply {
+            isLenient = false
+            timeZone = utc
+        }
+
+        // 선택한 완료일을 날짜 객체로 변환한다.
+        val date = formatter.parse(completedDate) ?: return null
+
+        // 실제 완료일에 반복 주기를 일 단위로 더한다.
+        val calendar = Calendar.getInstance(utc).apply {
+            time = date
+            add(Calendar.DAY_OF_MONTH, days)
+        }
+
+        // 백엔드에서 지원하는 날짜 범위를 벗어나면 표시하지 않는다.
+        if (calendar.get(Calendar.YEAR) > 9999) return null
+
+        // 계산된 다음 예정일을 화면에 표시할 문자열로 변환한다.
+        formatter.format(calendar.time)
+
+    } catch (e: java.text.ParseException) {
+
+        // 날짜 형식이 올바르지 않으면 미리보기를 생략한다.
+        null
     }
 }
