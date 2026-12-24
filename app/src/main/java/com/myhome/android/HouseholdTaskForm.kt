@@ -454,6 +454,20 @@ fun HouseholdCompleteForm(
         mutableStateOf(initialDate)
     }
 
+    // 완료일이 비어 있거나 미래 날짜인지 실시간으로 검사한다.
+    val completedDateError = when {
+
+        completedDate.isBlank() ->
+            "완료일을 선택해 주세요."
+
+        // 기기의 오늘 날짜를 기준으로 미래 날짜 입력을 제한한다.
+        (remainingDaysUntil(completedDate) ?: 1L) > 0 ->
+            "완료일은 오늘 또는 이전 날짜로 선택해 주세요."
+
+        // 정상적인 날짜라면 오류 메시지를 표시하지 않는다.
+        else -> null
+    }
+
     // 이번 완료 기록에만 저장할 메모다.
     var memo by rememberSaveable {
         mutableStateOf("")
@@ -578,21 +592,43 @@ fun HouseholdCompleteForm(
                 color = Color.Gray
             )
 
+            // 실제 작업을 완료한 날짜를 선택한다.
             IngredientDateField(
                 label = "완료일 *",
                 value = completedDate,
                 enabled = !saving,
                 onSelected = {
+
+                    // 완료일 변경 시 기존 서버 오류 메시지를 초기화한다.
                     completedDate = it
+                    errorMessage = null
                 }
             )
 
-            // 완료일 또는 반복 주기가 변경되면 다음 예정일을 다시 계산한다.
-            val nextDueDate = remember(completedDate, item.cycleDays) {
-                calculateNextDueDate(
-                    completedDate = completedDate,
-                    cycleDays = item.cycleDays
+            // 완료일이 올바르지 않으면 즉시 안내 메시지를 표시한다.
+            completedDateError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp
                 )
+            }
+
+            // 정상적인 완료일을 선택한 경우에만 다음 예정일을 계산한다.
+            val nextDueDate = remember(
+                completedDate,
+                item.cycleDays,
+                completedDateError
+            ) {
+                if (completedDateError == null) {
+                    calculateNextDueDate(
+                        completedDate = completedDate,
+                        cycleDays = item.cycleDays
+                    )
+                } else {
+                    // 잘못된 날짜의 예정일 미리보기를 숨긴다.
+                    null
+                }
             }
 
 // 완료일이 정상적으로 입력된 경우 다음 예정일을 미리 표시한다.
@@ -634,14 +670,50 @@ fun HouseholdCompleteForm(
                 }
             }
 
-            // 관리 항목의 기존 메모와 별도로 완료 당시의 내용을 기록한다.
+            // 완료 당시 작업한 내용을 최대 500자까지 입력한다.
             OutlinedTextField(
                 value = memo,
-                onValueChange = { memo = it },
-                label = { Text("완료 메모 (선택)") },
+
+                onValueChange = { value ->
+
+                    // 백엔드의 완료 메모 최대 입력 길이와 동일하게 제한한다.
+                    if (value.length <= 500) {
+                        memo = value
+
+                        // 입력값 변경 시 이전 요청의 오류 메시지를 제거한다.
+                        errorMessage = null
+                    }
+                },
+
+                label = {
+                    Text("완료 메모 (선택)")
+                },
+
                 placeholder = {
                     Text("예: 정수기 필터 교체 완료")
                 },
+
+                // 입력한 글자 수와 최대 입력 가능 글자 수를 표시한다.
+                supportingText = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "${memo.length} / 500",
+
+                            // 최대 입력 길이에 도달하면 글자 수를 강조한다.
+                            color = if (memo.length >= 500) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                Color.Gray
+                            },
+
+                            fontSize = 12.sp
+                        )
+                    }
+                },
+
                 minLines = 3,
                 maxLines = 5,
                 enabled = !saving,
@@ -658,9 +730,15 @@ fun HouseholdCompleteForm(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // 저장 중이거나 완료일이 올바르지 않으면 중복 요청을 방지한다.
                 Button(
-                    enabled = !saving,
-                    onClick = { completeTask() }
+                    enabled = !saving &&
+                            completedDateError == null &&
+                            memo.length <= 500,
+
+                    onClick = {
+                        completeTask()
+                    }
                 ) {
                     Text(if (saving) "처리 중…" else "완료 저장")
                 }
