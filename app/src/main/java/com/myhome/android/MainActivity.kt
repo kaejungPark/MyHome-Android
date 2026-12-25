@@ -216,6 +216,13 @@ class MainActivity : ComponentActivity() {
                             session.isLoggedIn &&
                             currentScreen == "householdTask"
 
+                // 로그인 상태가 확인된 사용자만 고정 지출 화면에 접근한다.
+                val recurringExpenseVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            currentScreen == "recurringExpense"
+
                 // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
                 val budgetVisible =
                     !session.checking &&
@@ -231,7 +238,8 @@ class MainActivity : ComponentActivity() {
                             budgetVisible ||
                             ingredientVisible ||
                             homeItemVisible ||
-                            householdTaskVisible
+                            householdTaskVisible ||
+                            recurringExpenseVisible
                 ) {
                     currentScreen = "home"
                 }
@@ -318,6 +326,18 @@ class MainActivity : ComponentActivity() {
                             // 물품 관리 목록을 표시하고 홈으로 돌아가는 동작을 전달한다.
                             HomeItemRoute(
                                 onBack = {
+                                    currentScreen = "home"
+                                },
+                                modifier = screenModifier
+                            )
+                        }
+
+                        recurringExpenseVisible -> {
+
+                            // 월별 납부 현황과 고정 지출 관리 화면을 표시한다.
+                            RecurringExpenseRoute(
+                                onBack = {
+                                    // 목록에서 뒤로 가기를 누르면 대시보드로 이동한다.
                                     currentScreen = "home"
                                 },
                                 modifier = screenModifier
@@ -428,6 +448,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenHouseholdTask = {
                                     // 전체 메뉴에서 집안일·소모품 관리 화면으로 이동한다.
                                     currentScreen = "householdTask"
+                                },
+                                onOpenRecurringExpense = {
+                                    // 전체 메뉴에서 고정 지출 화면으로 이동한다.
+                                    currentScreen = "recurringExpense"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
