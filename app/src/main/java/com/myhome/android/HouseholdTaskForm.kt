@@ -284,6 +284,82 @@ fun HouseholdTaskForm(
                 }
             )
 
+            // 입력한 반복 주기를 정수로 변환한다.
+            // 정상적인 반복 주기가 입력된 경우에만 자동 계산 버튼을 표시한다.
+            val selectedCycle = draft.cycleDays.trim().toIntOrNull()
+
+            // 달력을 직접 열지 않고 자주 사용하는 날짜를 선택한다.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                // 다음 예정일을 오늘 날짜로 설정한다.
+                OutlinedButton(
+                    enabled = !saving,
+                    onClick = {
+                        draft = draft.copy(
+                            nextDueDate = householdToday()
+                        )
+
+                        // 날짜 변경 시 이전 오류 메시지를 초기화한다.
+                        errorMessage = null
+                    }
+                ) {
+                    Text("오늘")
+                }
+
+                // 기존 날짜 계산 함수를 사용해 내일 날짜를 설정한다.
+                OutlinedButton(
+                    enabled = !saving,
+                    onClick = {
+                        calculateNextDueDate(
+                            completedDate = householdToday(),
+                            cycleDays = "1"
+                        )?.let { date ->
+
+                            draft = draft.copy(nextDueDate = date)
+                            errorMessage = null
+                        }
+                    }
+                ) {
+                    Text("내일")
+                }
+
+                // 반복 주기가 1일이면 내일 버튼과 동일하므로 중복 표시하지 않는다.
+                if (selectedCycle != null && selectedCycle > 1) {
+
+                    FilledTonalButton(
+                        enabled = !saving,
+                        onClick = {
+
+                            // 오늘 날짜에 사용자가 입력한 반복 주기를 더한다.
+                            val calculatedDate = calculateNextDueDate(
+                                completedDate = householdToday(),
+                                cycleDays = selectedCycle.toString()
+                            )
+
+                            // 계산에 성공한 경우에만 기존 예정일을 변경한다.
+                            if (calculatedDate != null) {
+                                draft = draft.copy(
+                                    nextDueDate = calculatedDate
+                                )
+
+                                errorMessage = null
+
+                            } else {
+                                errorMessage = "계산 가능한 날짜 범위를 초과했습니다."
+                            }
+                        }
+                    ) {
+                        Text("${selectedCycle}일 후")
+                    }
+                }
+            }
+
             // 사용 여부를 변경해 관리 항목을 활성화하거나 비활성화한다.
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -441,12 +517,10 @@ fun HouseholdCompleteForm(
 ) {
     val scope = rememberCoroutineScope()
 
-    // 완료 처리는 대부분 오늘 진행하므로 오늘 날짜를 기본값으로 사용한다.
+    // 완료 처리 화면에 처음 진입한 날짜를 기본 완료일로 사용한다.
+    // 화면을 회전해도 최초 날짜를 유지한다.
     val initialDate = rememberSaveable {
-        SimpleDateFormat(
-            "yyyy-MM-dd",
-            Locale.US
-        ).format(Date())
+        householdToday()
     }
 
     // 사용자가 실제 완료한 날짜를 별도로 선택할 수 있다.
@@ -880,4 +954,16 @@ private fun calculateNextDueDate(
         // 날짜 형식이 올바르지 않으면 미리보기를 생략한다.
         null
     }
+}
+
+/**
+ * 기기의 현재 날짜를 서버에서 사용하는 날짜 형식으로 반환한다.
+ * 항목 등록과 완료 처리 화면에서 공통으로 사용한다.
+ * 버튼을 누르는 시점의 날짜를 기준으로 계산한다.
+ */
+private fun householdToday(): String {
+    return SimpleDateFormat(
+        "yyyy-MM-dd",
+        Locale.US
+    ).format(Date())
 }
