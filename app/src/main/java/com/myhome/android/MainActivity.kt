@@ -223,6 +223,14 @@ class MainActivity : ComponentActivity() {
                             session.isLoggedIn &&
                             currentScreen == "recurringExpense"
 
+                // 일반 로그인이 완료된 사용자만 회원 정보에 접근할 수 있다.
+                val profileVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            !session.passwordChangeRequired &&
+                            currentScreen == "profile"
+
                 // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
                 val budgetVisible =
                     !session.checking &&
@@ -328,6 +336,33 @@ class MainActivity : ComponentActivity() {
                                 onBack = {
                                     currentScreen = "home"
                                 },
+                                modifier = screenModifier
+                            )
+                        }
+
+                        profileVisible -> {
+
+                            // 로그인한 사용자의 회원 정보 관리 화면을 표시한다.
+                            ProfileScreen(
+                                onBack = {
+                                    currentScreen = "home"
+                                },
+
+                                onPasswordChanged = {
+
+                                    // 비밀번호 변경 또는 로그인 세션 만료 시
+                                    // 이전 로그인 정보와 화면 선택 상태를 초기화한다.
+                                    ApiClient.clearSessionCookies()
+                                    ApiClient.clearSessionExpired()
+
+                                    currentScreen = "home"
+                                    shoppingInitialCompleted = false
+                                    sessionExpiredNotice = false
+
+                                    // 대시보드에 로그인 입력 화면을 다시 표시한다.
+                                    session.markLoggedOut()
+                                },
+
                                 modifier = screenModifier
                             )
                         }
@@ -452,6 +487,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenRecurringExpense = {
                                     // 전체 메뉴에서 고정 지출 화면으로 이동한다.
                                     currentScreen = "recurringExpense"
+                                },
+                                onOpenProfile = {
+                                    // 전체 메뉴에서 내 정보 관리 화면으로 이동한다.
+                                    currentScreen = "profile"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.

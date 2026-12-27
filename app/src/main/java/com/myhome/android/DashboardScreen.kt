@@ -54,6 +54,7 @@ fun DashboardScreen(
     onOpenHomeItem: () -> Unit,
     onOpenHouseholdTask: () -> Unit,
     onOpenRecurringExpense: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -260,6 +261,7 @@ fun DashboardScreen(
                 onOpenHomeItem = onOpenHomeItem,
                 onOpenHouseholdTask = onOpenHouseholdTask,
                 onOpenRecurringExpense = onOpenRecurringExpense,
+                onOpenProfile = onOpenProfile,
                 onOpenSchedule = { onOpenSchedule(null) }
             )
         }
@@ -493,6 +495,7 @@ private fun DashboardBottomMenu(
     onOpenHomeItem: () -> Unit,
     onOpenHouseholdTask: () -> Unit,
     onOpenRecurringExpense: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
     // 전체 메뉴의 표시 상태를 관리한다.
@@ -722,6 +725,26 @@ private fun DashboardBottomMenu(
                         onOpenSchedule()
                     }
                 )
+
+                // 생활 관리 메뉴와 개인 계정 설정 영역을 구분한다.
+                HorizontalDivider()
+
+                Text(
+                    text = "계정 관리",
+                    color = DashboardSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                // 로그인한 사용자의 기본 정보 및 비밀번호 관리 메뉴다.
+                DashboardMenuItem(
+                    title = "내 정보 관리",
+                    description = "회원 정보 수정 및 비밀번호 변경",
+                    onClick = {
+                        showAllMenu = false
+                        onOpenProfile()
+                    }
+                )
             }
         }
     }
@@ -747,6 +770,7 @@ fun DashboardPreview() {
             onOpenHomeItem = {},
             onOpenHouseholdTask = {},
             onOpenRecurringExpense = {},
+            onOpenProfile = {},
             onOpenSchedule = {}
         )
     }
