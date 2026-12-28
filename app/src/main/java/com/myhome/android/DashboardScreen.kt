@@ -55,6 +55,7 @@ fun DashboardScreen(
     onOpenHouseholdTask: () -> Unit,
     onOpenRecurringExpense: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenStatistics: () -> Unit,
     onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -262,6 +263,7 @@ fun DashboardScreen(
                 onOpenHouseholdTask = onOpenHouseholdTask,
                 onOpenRecurringExpense = onOpenRecurringExpense,
                 onOpenProfile = onOpenProfile,
+                onOpenStatistics = onOpenStatistics,
                 onOpenSchedule = { onOpenSchedule(null) }
             )
         }
@@ -496,6 +498,7 @@ private fun DashboardBottomMenu(
     onOpenHouseholdTask: () -> Unit,
     onOpenRecurringExpense: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenStatistics: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
     // 전체 메뉴의 표시 상태를 관리한다.
@@ -666,6 +669,18 @@ private fun DashboardBottomMenu(
                     }
                 )
 
+                // 월별 지출과 예산 사용 현황을 분석하는 메뉴다.
+                DashboardMenuItem(
+                    title = "월별 통계",
+                    description = "예산 사용률 및 카테고리별 지출 분석",
+                    onClick = {
+
+                        // 전체 메뉴를 닫고 월별 통계 화면으로 이동한다.
+                        showAllMenu = false
+                        onOpenStatistics()
+                    }
+                )
+
                 // 일상생활과 관련된 메뉴를 표시한다.
                 Text(
                     text = "생활 관리",
@@ -771,6 +786,7 @@ fun DashboardPreview() {
             onOpenHouseholdTask = {},
             onOpenRecurringExpense = {},
             onOpenProfile = {},
+            onOpenStatistics = {},
             onOpenSchedule = {}
         )
     }

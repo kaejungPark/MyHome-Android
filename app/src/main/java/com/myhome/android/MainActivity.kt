@@ -231,6 +231,14 @@ class MainActivity : ComponentActivity() {
                             !session.passwordChangeRequired &&
                             currentScreen == "profile"
 
+                // 로그인 상태가 확인된 사용자만 개인 지출 통계를 조회할 수 있다.
+                val statisticsVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            !session.passwordChangeRequired &&
+                            currentScreen == "statistics"
+
                 // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
                 val budgetVisible =
                     !session.checking &&
@@ -247,7 +255,8 @@ class MainActivity : ComponentActivity() {
                             ingredientVisible ||
                             homeItemVisible ||
                             householdTaskVisible ||
-                            recurringExpenseVisible
+                            recurringExpenseVisible ||
+                            statisticsVisible
                 ) {
                     currentScreen = "home"
                 }
@@ -334,6 +343,19 @@ class MainActivity : ComponentActivity() {
                             // 물품 관리 목록을 표시하고 홈으로 돌아가는 동작을 전달한다.
                             HomeItemRoute(
                                 onBack = {
+                                    currentScreen = "home"
+                                },
+                                modifier = screenModifier
+                            )
+                        }
+
+                        statisticsVisible -> {
+
+                            // 월별 생활비 지출과 예산 통계 화면을 표시한다.
+                            StatisticsRoute(
+                                onBack = {
+
+                                    // 통계 목록에서 홈을 누르면 대시보드로 돌아간다.
                                     currentScreen = "home"
                                 },
                                 modifier = screenModifier
@@ -491,6 +513,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenProfile = {
                                     // 전체 메뉴에서 내 정보 관리 화면으로 이동한다.
                                     currentScreen = "profile"
+                                },
+                                onOpenStatistics = {
+                                    // 전체 메뉴에서 월별 통계 화면으로 이동한다.
+                                    currentScreen = "statistics"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
