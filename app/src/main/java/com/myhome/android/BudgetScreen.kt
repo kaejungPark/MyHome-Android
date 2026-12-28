@@ -34,11 +34,18 @@ private val BudgetGreen = Color(0xFF147A55)
 @Composable
 fun BudgetRoute(
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+
+    // 다른 화면에서 선택한 월을 전달받을 수 있다.
+    // 별도 전달값이 없으면 기존과 동일하게 이번 달을 조회한다.
+    initialMonth: String = currentExpenseMonth(),
+
+    // 진입한 화면에 따라 돌아가기 버튼의 문구를 변경한다.
+    backLabel: String = "‹ 홈"
 ) {
-    // 처음에는 이번 달을 조회하고 화면 회전 시 선택한 월을 유지한다.
-    var month by rememberSaveable {
-        mutableStateOf(currentExpenseMonth())
+    // 최초 전달받은 월을 기준으로 예산을 조회한다.
+    var month by rememberSaveable(initialMonth) {
+        mutableStateOf(initialMonth)
     }
 
     // 같은 월에서 저장·삭제·새로고침 후 재조회하기 위한 값이다.
@@ -117,7 +124,8 @@ fun BudgetRoute(
                     enabled = !saving,
                     onClick = onBack
                 ) {
-                    Text("‹ 홈")
+                    // 대시보드 또는 통계 화면에서 전달한 이동 문구를 표시한다.
+                    Text(backLabel)
                 }
 
                 Text(
