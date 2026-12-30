@@ -56,6 +56,7 @@ fun DashboardScreen(
     onOpenRecurringExpense: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenStatistics: () -> Unit,
+    onOpenCommunity: () -> Unit,
     onOpenSchedule: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -264,6 +265,7 @@ fun DashboardScreen(
                 onOpenRecurringExpense = onOpenRecurringExpense,
                 onOpenProfile = onOpenProfile,
                 onOpenStatistics = onOpenStatistics,
+                onOpenCommunity = onOpenCommunity,
                 onOpenSchedule = { onOpenSchedule(null) }
             )
         }
@@ -499,6 +501,7 @@ private fun DashboardBottomMenu(
     onOpenRecurringExpense: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenStatistics: () -> Unit,
+    onOpenCommunity: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
     // 전체 메뉴의 표시 상태를 관리한다.
@@ -741,6 +744,28 @@ private fun DashboardBottomMenu(
                     }
                 )
 
+                // 생활 관리 메뉴와 사용자 소통 영역을 구분한다.
+                HorizontalDivider()
+
+                Text(
+                    text = "커뮤니티",
+                    color = DashboardSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                // 다른 사용자와 생활 정보를 공유할 수 있는 게시판이다.
+                DashboardMenuItem(
+                    title = "자유게시판",
+                    description = "생활 정보 공유 및 사용자 간 소통",
+                    onClick = {
+
+                        // 전체 메뉴를 닫고 커뮤니티 게시글 목록으로 이동한다.
+                        showAllMenu = false
+                        onOpenCommunity()
+                    }
+                )
+
                 // 생활 관리 메뉴와 개인 계정 설정 영역을 구분한다.
                 HorizontalDivider()
 
@@ -787,6 +812,7 @@ fun DashboardPreview() {
             onOpenRecurringExpense = {},
             onOpenProfile = {},
             onOpenStatistics = {},
+            onOpenCommunity = {},
             onOpenSchedule = {}
         )
     }

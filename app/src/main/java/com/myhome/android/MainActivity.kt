@@ -239,6 +239,14 @@ class MainActivity : ComponentActivity() {
                             !session.passwordChangeRequired &&
                             currentScreen == "statistics"
 
+                // 정상 로그인이 완료된 사용자에게 커뮤니티 화면을 표시한다.
+                val communityVisible =
+                    !session.checking &&
+                            session.checkError == null &&
+                            session.isLoggedIn &&
+                            !session.passwordChangeRequired &&
+                            currentScreen == "community"
+
                 // 로그인 상태를 확인한 사용자만 월별 예산 화면에 접근할 수 있다.
                 val budgetVisible =
                     !session.checking &&
@@ -256,7 +264,8 @@ class MainActivity : ComponentActivity() {
                             homeItemVisible ||
                             householdTaskVisible ||
                             recurringExpenseVisible ||
-                            statisticsVisible
+                            statisticsVisible ||
+                            communityVisible
                 ) {
                     currentScreen = "home"
                 }
@@ -343,6 +352,19 @@ class MainActivity : ComponentActivity() {
                             // 물품 관리 목록을 표시하고 홈으로 돌아가는 동작을 전달한다.
                             HomeItemRoute(
                                 onBack = {
+                                    currentScreen = "home"
+                                },
+                                modifier = screenModifier
+                            )
+                        }
+
+                        communityVisible -> {
+
+                            // 커뮤니티 게시글 목록과 상세 조회 화면을 표시한다.
+                            CommunityRoute(
+                                onBack = {
+
+                                    // 게시글 목록에서 홈을 누르면 대시보드로 이동한다.
                                     currentScreen = "home"
                                 },
                                 modifier = screenModifier
@@ -517,6 +539,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenStatistics = {
                                     // 전체 메뉴에서 월별 통계 화면으로 이동한다.
                                     currentScreen = "statistics"
+                                },
+                                onOpenCommunity = {
+                                    // 전체 메뉴에서 커뮤니티 게시글 목록으로 이동한다.
+                                    currentScreen = "community"
                                 },
                                 onOpenSchedule = { date ->
                                     // 대시보드 하단 일정 메뉴에서 일정 조회 화면으로 이동한다.
