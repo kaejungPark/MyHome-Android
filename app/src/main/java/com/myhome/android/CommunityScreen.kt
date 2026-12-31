@@ -62,6 +62,45 @@ fun CommunityRoute(
         mutableStateOf<CommunityDetail?>(null)
     }
 
+    // 게시글 등록 또는 수정 화면에 전달할 입력 정보를 관리한다.
+    // null이면 입력 화면을 표시하지 않는다.
+    var formData by rememberSaveable {
+        mutableStateOf<CommunityFormData?>(null)
+    }
+
+    // 현재 로그인한 회원의 ID를 관리한다.
+    // 작성자와 로그인 회원이 동일한 경우에만 수정 버튼을 표시한다.
+    var loginUserId by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    // 로그인 회원 정보 조회 실패 여부를 관리한다.
+    var userLoadFailed by remember {
+        mutableStateOf(false)
+    }
+
+    // 회원 정보 재조회가 필요한 경우 값을 변경한다.
+    var userReload by remember {
+        mutableIntStateOf(0)
+    }
+
+    // 커뮤니티 진입 시 로그인한 사용자의 회원 ID를 조회한다.
+    LaunchedEffect(userReload) {
+        try {
+            userLoadFailed = false
+            loginUserId = AuthApi.getLoginUserId()
+
+        } catch (e: CancellationException) {
+            throw e
+
+        } catch (e: Exception) {
+
+            // 회원 정보 확인 실패 시 수정 버튼을 노출하지 않는다.
+            loginUserId = null
+            userLoadFailed = true
+        }
+    }
+
     // 상세 조회 요청 중 다른 게시글을 중복 선택하지 않도록 한다.
     var openingId by remember {
         mutableStateOf<Long?>(null)
@@ -112,16 +151,80 @@ fun CommunityRoute(
         }
     }
 
+    // 현재 등록 또는 수정 중인 게시글 정보를 가져온다.
+    val currentForm = formData
+
+    // 입력 데이터가 존재하면 게시글 작성·수정 화면을 먼저 표시한다.
+    if (currentForm != null) {
+
+        CommunityForm(
+            initial = currentForm,
+            modifier = modifier,
+
+            onCancel = {
+
+                // 신규 작성 취소 시 목록으로 돌아간다.
+                // 수정 취소 시 기존 상세 화면으로 돌아간다.
+                formData = null
+            },
+
+            onSaved = {
+
+                // 신규 게시글 등록 후 검색 조건을 초기화한다.
+                if (currentForm.id == null) {
+                    filter = CommunityFilter()
+                    page = 1
+                }
+
+                // 저장 후 최신 게시글 목록을 다시 조회한다.
+                formData = null
+                selectedPost = null
+                detailError = null
+                reload++
+            },
+
+            onDeleted = {
+
+                // 삭제된 게시글의 입력 화면과 상세 정보를 초기화한다.
+                formData = null
+                selectedPost = null
+                detailError = null
+
+                // 기존 검색 조건과 페이지를 유지하면서 목록을 다시 조회한다.
+                reload++
+            }
+        )
+
+        return
+    }
+
     val detail = selectedPost
 
     // 선택한 게시글이 존재하면 상세 화면을 표시한다.
     if (detail != null) {
+
         CommunityDetailScreen(
             post = detail,
             modifier = modifier,
+
+            // 로그인한 회원 ID와 게시글 작성자 ID를 비교한다.
+            isOwner = loginUserId == detail.userId,
+
+            // 회원 정보 확인에 실패한 경우 재시도할 수 있도록 한다.
+            userLoadFailed = userLoadFailed,
+
+            onRetryUser = {
+                userReload++
+            },
+
+            // 수정 전용 API에서 조회한 데이터를 입력 화면에 전달한다.
+            onEdit = { editData ->
+                formData = editData
+            },
+
             onBack = {
 
-                // 목록으로 돌아오면 변경된 조회수를 다시 조회한다.
+                // 목록으로 돌아올 때 변경된 조회수를 반영한다.
                 selectedPost = null
                 reload++
             }
@@ -242,7 +345,20 @@ fun CommunityRoute(
                         fontWeight = FontWeight.Medium
                     )
 
-                    // 내일 게시글 작성 버튼을 추가할 위치다.
+                    // 빈 입력 데이터를 전달해 신규 게시글 작성 화면을 연다.
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+
+                            // 이전 상세 조회 오류를 초기화한다.
+                            detailError = null
+
+                            // ID가 없는 기본 데이터를 사용해 신규 등록 화면을 표시한다.
+                            formData = CommunityFormData()
+                        }
+                    ) {
+                        Text("+ 글쓰기")
+                    }
                 }
 
                 // 현재 검색 조건이 적용된 경우 검색어를 표시한다.
