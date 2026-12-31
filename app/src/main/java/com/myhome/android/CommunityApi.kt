@@ -2,6 +2,7 @@ package com.myhome.android
 
 import android.net.Uri
 import java.io.Serializable
+import org.json.JSONObject
 
 /**
  * 커뮤니티 게시글 목록에서 사용하는 데이터다.
@@ -47,6 +48,16 @@ data class CommunityPage(
     val totalPages: Int,
     val totalCount: Long
 )
+
+/**
+ * 게시글 등록과 수정 화면에서 공통으로 사용하는 입력 데이터다.
+ * 신규 등록 시 ID가 없으며 수정 시 기존 게시글 ID를 사용한다.
+ */
+data class CommunityFormData(
+    val id: Long? = null,
+    val title: String = "",
+    val content: String = ""
+) : Serializable
 
 /**
  * 커뮤니티 게시글 관련 서버 통신을 담당한다.
@@ -151,4 +162,99 @@ object CommunityApi {
             }
         )
     }
+
+    /**
+     * 수정 화면에 표시할 본인 게시글을 조회한다.
+     *
+     * 일반 상세 조회 API와 달리 조회수를 증가시키지 않는다.
+     * 백엔드에서 로그인한 회원과 게시글 작성자가 동일한지 확인한다.
+     */
+    suspend fun getEditCommunity(
+        id: Long
+    ): CommunityFormData {
+
+        // 올바른 게시글 번호인지 검사한다.
+        require(id > 0) {
+            "올바른 게시글 번호가 아닙니다."
+        }
+
+        // 수정 전용 API를 호출해 최신 제목과 본문을 조회한다.
+        val response = ApiClient.request(
+            method = "GET",
+            path = "$PATH/$id/edit"
+        )
+
+        val data = response.getJSONObject("data")
+
+        // 수정에 필요한 게시글 번호, 제목, 본문만 반환한다.
+        return CommunityFormData(
+            id = data.getLong("id"),
+            title = data.getString("title"),
+            content = data.getString("content")
+        )
+    }
+
+    /**
+     * 게시글을 신규 등록하거나 기존 게시글을 수정한다.
+     * ID가 없으면 POST, ID가 있으면 PUT 요청을 사용한다.
+     */
+    suspend fun saveCommunity(
+        item: CommunityFormData
+    ) {
+
+        // 제목과 본문은 필수 입력 항목이다.
+        require(item.title.isNotBlank()) {
+            "제목을 입력해 주세요."
+        }
+
+        require(item.content.isNotBlank()) {
+            "내용을 입력해 주세요."
+        }
+
+        // 백엔드 CommunitySaveRequest에 맞춰 요청 데이터를 구성한다.
+        val body = JSONObject().apply {
+            put("title", item.title.trim())
+
+            // 본문에 작성한 줄바꿈과 들여쓰기는 유지한다.
+            put("content", item.content)
+        }
+
+        // 작성자 ID를 직접 전달하지 않고 서버의 로그인 세션을 사용한다.
+        ApiClient.request(
+            method = if (item.id == null) "POST" else "PUT",
+
+            path = if (item.id == null) {
+                PATH
+            } else {
+                "$PATH/${item.id}"
+            },
+
+            body = body.toString(),
+            contentType = "application/json; charset=UTF-8",
+
+            // 게시글 변경 요청에 필요한 CSRF 토큰을 전달한다.
+            csrf = AuthApi.fetchCsrfToken()
+        )
+    }
+
+    /**
+     * 로그인한 사용자가 작성한 게시글을 삭제한다.
+     *
+     * 서버에서 작성자 권한과 신고 이력을 확인한다.
+     * 삭제가 허용되면 해당 게시글의 댓글과 대댓글도 함께 삭제한다.
+     */
+    suspend fun deleteCommunity(id: Long) {
+
+        // 잘못된 게시글 번호로 삭제 요청을 보내지 않도록 한다.
+        require(id > 0) {
+            "올바른 게시글 번호가 아닙니다."
+        }
+
+        ApiClient.request(
+            method = "DELETE",
+            path = "$PATH/$id",
+            csrf = AuthApi.fetchCsrfToken()
+        )
+    }
 }
+

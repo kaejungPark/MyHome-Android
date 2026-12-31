@@ -130,6 +130,26 @@ object AuthApi {
     }
 
     /**
+     * 현재 로그인한 사용자의 회원 ID를 조회한다.
+     * 게시글과 댓글의 작성자 여부를 화면에서 판단할 때 사용한다.
+     *
+     * 실제 수정·삭제 권한은 백엔드에서 다시 검증한다.
+     */
+    suspend fun getLoginUserId(): Long {
+
+        // 현재 로그인 세션을 사용해 회원 정보를 요청한다.
+        val response = ApiClient.request(
+            method = "GET",
+            path = "/api/auth/me"
+        )
+
+        // 로그인 응답에서 회원 ID만 가져온다.
+        val data = response.getJSONObject("data")
+
+        return data.getLong("id")
+    }
+
+    /**
      * 현재 앱의 세션 쿠키로 서버 로그인 상태를 확인한다.
      * 일반 로그인 상태면 true, 비로그인 또는 세션 만료면 false를 반환한다.
      * 네트워크 오류는 호출한 화면으로 전달해 재시도할 수 있게 한다.
