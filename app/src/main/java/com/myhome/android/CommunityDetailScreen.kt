@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /**
  * 선택한 커뮤니티 게시글의 상세 내용을 표시한다.
@@ -29,6 +30,9 @@ fun CommunityDetailScreen(
     // 현재 로그인한 회원이 게시글 작성자인지 확인한다.
     isOwner: Boolean,
 
+    // 댓글 및 대댓글의 작성자 권한을 확인할 로그인 회원 ID다.
+    loginUserId: Long?,
+
     // 로그인 사용자 정보 조회 실패 여부다.
     userLoadFailed: Boolean,
 
@@ -43,6 +47,11 @@ fun CommunityDetailScreen(
 ) {
     // 수정용 게시글 조회를 실행할 코루틴 범위다.
     val scope = rememberCoroutineScope()
+
+    // 게시글 신고 팝업의 표시 여부를 관리한다.
+    var showReportDialog by rememberSaveable(post.id) {
+        mutableStateOf(false)
+    }
 
     // 수정 버튼을 연속으로 누르는 것을 방지한다.
     var editLoading by remember {
@@ -103,6 +112,19 @@ fun CommunityDetailScreen(
         onBack()
     }
 
+    // 로그인한 회원이 다른 사용자의 게시글을 신고할 때 팝업을 표시한다.
+    if (showReportDialog && !isOwner && loginUserId != null) {
+
+        CommunityReportDialog(
+            post = post,
+
+            // 신고 취소 또는 완료 후 기존 게시글 상세 화면을 유지한다.
+            onDismiss = {
+                showReportDialog = false
+            }
+        )
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = CommunityBackground
@@ -132,7 +154,7 @@ fun CommunityDetailScreen(
                     fontWeight = FontWeight.Bold,
                     color = CommunityNavy
                 )
-                // 로그인한 회원이 작성한 게시글에만 수정 버튼을 표시한다.
+                // 본인이 작성한 게시글은 수정할 수 있다.
                 if (isOwner) {
 
                     TextButton(
@@ -147,6 +169,21 @@ fun CommunityDetailScreen(
                             } else {
                                 "수정"
                             }
+                        )
+                    }
+
+                } else if (loginUserId != null) {
+
+                    // 다른 회원이 작성한 게시글에만 신고 버튼을 표시한다.
+                    TextButton(
+                        enabled = !editLoading,
+                        onClick = {
+                            showReportDialog = true
+                        }
+                    ) {
+                        Text(
+                            text = "신고",
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -277,7 +314,14 @@ fun CommunityDetailScreen(
                     }
                 }
 
-                // 이후 댓글 작성과 댓글 목록을 추가할 위치다.
+                // 게시글 본문 아래에 댓글 및 대댓글 관리 영역을 표시한다.
+                item(key = "comments-${post.id}") {
+
+                    CommunityComments(
+                        communityId = post.id,
+                        loginUserId = loginUserId
+                    )
+                }
             }
         }
     }

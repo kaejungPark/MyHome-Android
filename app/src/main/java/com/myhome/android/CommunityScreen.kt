@@ -210,6 +210,9 @@ fun CommunityRoute(
             // 로그인한 회원 ID와 게시글 작성자 ID를 비교한다.
             isOwner = loginUserId == detail.userId,
 
+            // 댓글 작성자 확인 및 게시글 신고 권한 판단에 사용한다.
+            loginUserId = loginUserId,
+
             // 회원 정보 확인에 실패한 경우 재시도할 수 있도록 한다.
             userLoadFailed = userLoadFailed,
 
