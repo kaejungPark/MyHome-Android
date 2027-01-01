@@ -256,5 +256,53 @@ object CommunityApi {
             csrf = AuthApi.fetchCsrfToken()
         )
     }
+
+    /**
+     * 다른 사용자가 작성한 게시글을 신고한다.
+     * 신고자 ID는 서버에서 현재 로그인 정보를 통해 확인한다.
+     *
+     * 본인 게시글 신고와 동일 게시글의 중복 신고는 서버에서 제한한다.
+     */
+    suspend fun reportCommunity(
+        communityId: Long,
+        reason: String,
+        description: String
+    ) {
+        // 서버에서 허용하는 신고 사유 코드인지 검사한다.
+        require(
+            reason in listOf(
+                "SPAM",
+                "ABUSE",
+                "INAPPROPRIATE",
+                "OTHER"
+            )
+        ) {
+            "올바른 신고 사유를 선택해 주세요."
+        }
+
+        // 신고 상세 설명은 최대 1,000자까지 입력할 수 있다.
+        require(description.length <= 1000)
+
+        val body = JSONObject().apply {
+
+            // 선택한 신고 사유 코드를 전달한다.
+            put("reason", reason)
+
+            // 상세 설명을 입력하지 않은 경우 null을 전달한다.
+            put(
+                "description",
+                description.trim().ifBlank { null } ?: JSONObject.NULL
+            )
+        }
+
+        // 신고 등록은 서버 데이터를 변경하므로 CSRF 토큰을 사용한다.
+        ApiClient.request(
+            method = "POST",
+            path = "$PATH/$communityId/reports",
+            body = body.toString(),
+            contentType = "application/json; charset=UTF-8",
+            csrf = AuthApi.fetchCsrfToken()
+        )
+    }
 }
 
